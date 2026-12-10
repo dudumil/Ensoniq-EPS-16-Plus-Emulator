@@ -87,7 +87,7 @@ Emulator* in the same folder (it can keep your ROMs, disk images and settings).
 
 ## You need your own ROM and OS disk
 
-The ROM and the operating system belong to Ensoniq/E-mu and are **not included**. Put them in the
+The ROM and the operating system belong to Ensoniq/E-mu and are **not included**. You have to source them from your unit. Put them in the
 `roms` folder next to `eps16.exe` (Windows) or `EPS-16-Plus.app` (macOS):
 
 - the two EPROMs: `eps16plus-u28.bin` (U28, even bytes) and `eps16plus-u27.bin` (U27, odd bytes);
