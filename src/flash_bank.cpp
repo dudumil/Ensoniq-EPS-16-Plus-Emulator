@@ -1,3 +1,4 @@
+#include "state_io.h"
 #include "flash_bank.h"
 #include "u8file.h"
 #include <cstdio>
@@ -121,4 +122,10 @@ bool FlashBank::write_file(const std::string &p, const std::vector<uint8_t> &dat
     if (!ok) { fs::remove(fs::u8path(tmp), ec); return false; }
     fs::rename(fs::u8path(tmp), fs::u8path(p), ec);             // (replaces the old file)
     return !ec;
+}
+
+// ------------------------------------------------------------------ save states
+void FlashBank::snap(StateIO &s) {   // the chips' modes (the contents are the board's file)
+    s.tag("FB-2");
+    s(chip, all_read);
 }

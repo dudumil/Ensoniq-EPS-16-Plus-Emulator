@@ -228,6 +228,8 @@ tresult PLUGIN_API Plugin::process(ProcessData &data) {
 
 // ------------------------------------------------------------------ state
 static const int32 kStateMagic = 0x45505331;   // "EPS1"
+static const int32 kMachineMagic = 0x4d414348; // "MACH": a save state of the machine follows
+static const int32 kLibsMagic = 0x4c494253;    // "LIBS": the editor's folders and the SCSI images' kinds follow
 
 tresult PLUGIN_API Plugin::getState(IBStream *state) {
     IBStreamer s(state, kLittleEndian);
@@ -239,6 +241,17 @@ tresult PLUGIN_API Plugin::getState(IBStream *state) {
     auto sc = eng.scsi_paths();
     s.writeInt32((int32)sc.size());
     for (auto &p : sc) s.writeStr8(p.c_str());
+    // the whole machine (added later: optional when read): the project opens where it was left
+    const std::vector<uint8_t> machine = eng.machine_state();
+    s.writeInt32(kMachineMagic);
+    s.writeInt64u((uint64)machine.size());
+    if (!machine.empty() && state->write((void *)machine.data(), (int32)machine.size()) != kResultOk) return kResultFalse;
+    s.writeInt32(kLibsMagic);                       // (added later: optional when read)
+    s.writeStr8(floppy_folder.c_str());
+    s.writeStr8(scsi_folder.c_str());
+    const std::vector<int> ty = eng.scsi_types();
+    s.writeInt32((int32)ty.size());
+    for (int t : ty) s.writeInt32(t);
     return kResultOk;
 }
 
@@ -255,10 +268,25 @@ tresult PLUGIN_API Plugin::setState(IBStream *state) {
         char8 *p = s.readStr8(); scsi.push_back(p ? std::string(p) : std::string()); delete[] p;
     }
     // (versions 2-3 also stored a SCSI folder and a MIDI channel: these now come from the app)
+    std::vector<uint8_t> machine;
+    int32 mm = 0; uint64 mlen = 0;
+    if (s.readInt32(mm) && mm == kMachineMagic && s.readInt64u(mlen) && mlen > 0 && mlen < ((uint64)1 << 31)) {
+        machine.resize((size_t)mlen);
+        int32 got = 0;
+        if (state->read(machine.data(), (int32)mlen, &got) != kResultOk || got != (int32)mlen) machine.clear();
+    }
+    int32 lm = 0;
+    if (s.readInt32(lm) && lm == kLibsMagic) {
+        if (char8 *f = s.readStr8()) { floppy_folder = f; delete[] f; }
+        if (char8 *f = s.readStr8()) { scsi_folder = f; delete[] f; }
+        int32 nt = 0; std::vector<int> ty;
+        if (s.readInt32(nt)) for (int32 i = 0; i < nt && i < 8; i++) { int32 t = -1; if (!s.readInt32(t)) break; ty.push_back(t); }
+        eng.set_scsi_types(ty);
+    }
     volume = vol; (void)clk;
     setParamNormalized(kVolume, volume);
     eng.analog(Eps16::AN_VOLUME, (uint16_t)(volume * 1023));
-    eng.restore(floppy, scsi);
+    eng.restore(floppy, scsi, machine);
     return kResultOk;
 }
 

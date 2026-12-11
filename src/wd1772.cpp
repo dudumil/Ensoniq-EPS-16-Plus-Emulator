@@ -1,3 +1,4 @@
+#include "state_io.h"
 #include "wd1772.h"
 #include "u8file.h"
 #include "ede_image.h"
@@ -249,4 +250,11 @@ void Wd1772::run(int clocks) {
         }
         return;
     }
+}
+
+// ------------------------------------------------------------------ save states
+void Wd1772::snap(StateIO &s) {      // the controller (the disk goes back in from its file)
+    s.tag("FDC ");
+    s(side, first_sector, status, track, sector, data, cmd, head_pos, dir, m_drq, m_intrq, m_motor, step_count, state,
+      delay, byte_timer, pos, multi, type1, buf);
 }

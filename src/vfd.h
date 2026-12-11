@@ -16,10 +16,14 @@ public:
     // x,y = top-left of the glass; s = scale (1 = WIDTH x HEIGHT logical px); glass = draw the
     // dark glass rectangle behind the digits
     void draw(const Panel &p, float x, float y, uint32_t ticks, float s = 1.0f, bool glass = true);
-    static constexpr float WIDTH = 590, HEIGHT = 100;
+    // colour of the lit segments and legends (the unlit ones are a dim shade of it)
+    void set_colour(uint32_t lit);
+    uint32_t colour() const { return lit_; }
+    static constexpr float WIDTH = 590, HEIGHT = 118;
     ~VfdRenderer();
 
 private:
+    uint32_t lit_ = 0x6ff5ea, ghost_ = 0x071716, leg_ghost_ = 0x0b2120;
     SDL_Renderer *R = nullptr;
     static constexpr int NSEG = 16;            // 15 character segments + underline
     SDL_Texture *seg[NSEG] = {}, *seg_glow[NSEG] = {};

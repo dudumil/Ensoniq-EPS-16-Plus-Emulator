@@ -15,7 +15,6 @@ constexpr float PITCH = 26;                 // character pitch (logical px)
 constexpr float GW = 13.4f, GH = 21.5f, SLANT = 0.11f, T = 1.8f;
 constexpr float L = T / 2, Rr = GW - T / 2, Tt = T / 2, B = GH - T / 2, M = GH / 2, C = GW / 2;
 
-const uint32_t LIT = 0x6ff5ea, GHOST = 0x071716, LEG_GHOST = 0x0b2120;
 
 struct Pt { float x, y; };
 using Poly = std::vector<Pt>;
@@ -201,24 +200,24 @@ bool VfdRenderer::init(SDL_Renderer *r) {
 void VfdRenderer::cell(const Panel &p, int i, float x, float y, float s) {
     unsigned char ch = (unsigned char)p.disp[i];
     uint16_t mask = (ch >= 0x20 && ch < 0x60) ? VFD_CHARSET[ch - 0x20] : 0;
-    if (ch == ' ' && (i < p.meter || (p.meter_peak > 0 && i == p.meter_peak - 1))) mask = 0x1236;   // level meter (b c e f i l), with the peak-hold cell
-    uint32_t m = mask | ((p.attr[i] & 3) ? 1u << 15 : 0);
+    if (p.meter_cell(i)) mask = (i < p.meter || (p.meter_peak > 0 && i == p.meter_peak - 1)) ? 0x1236 : 0;   // level meter (b c e f i l), with the peak-hold cell
+    uint32_t m = mask | ((p.attr[i] & 11) ? 1u << 15 : 0);
     if ((p.attr[i] & 4) && !blink_on) m = 0;          // blinking text ($60 0): dark with the blinking annunciators
     SDL_FRect dst{x - GX * s, y - GY * s, CW * s, CH * s};
     const bool pre = ps == s && ps > 0;          // (prescaled textures: copied 1:1)
     SDL_Texture *const *sg = pre ? pseg : seg, *const *sgl = pre ? pseg_glow : seg_glow;
     SDL_Rect di{ (int)dst.x, (int)dst.y, (int)dst.w, (int)dst.h };
     auto copy = [&](SDL_Texture *t) { if (pre) SDL_RenderCopy(R, t, nullptr, &di); else SDL_RenderCopyF(R, t, nullptr, &dst); };
-    if (pre && pghost) { color(pghost, GHOST); copy(pghost); }   // (the lit ones are drawn over it)
+    if (pre && pghost) { color(pghost, ghost_); copy(pghost); }   // (the lit ones are drawn over it)
     else for (int n = 0; n < NSEG; n++) {
         if (m & (1u << n)) continue;
-        color(sg[n], GHOST); copy(sg[n]);
+        color(sg[n], ghost_); copy(sg[n]);
     }
     for (int n = 0; n < NSEG; n++) {
         if (!(m & (1u << n))) continue;
-        color(sgl[n], LIT, 110); SDL_SetTextureBlendMode(sgl[n], SDL_BLENDMODE_ADD);
+        color(sgl[n], lit_, 110); SDL_SetTextureBlendMode(sgl[n], SDL_BLENDMODE_ADD);
         copy(sgl[n]);
-        color(sg[n], LIT); copy(sg[n]);
+        color(sg[n], lit_); copy(sg[n]);
     }
 }
 
@@ -230,7 +229,9 @@ void VfdRenderer::draw(const Panel &p, float x, float y, uint32_t ticks, float s
         SDL_SetRenderDrawColor(R, 0x04, 0x07, 0x08, 255); SDL_RenderFillRectF(R, &g);
         SDL_SetRenderDrawColor(R, 0x50, 0x58, 0x5f, 255); SDL_RenderDrawRectF(R, &g);
     }
-    const float x0 = x + 14 * s, ly = y + 9 * s, cy = y + 61 * s;    // character 0, first legend row, character top
+    // character 0, first legend row, character top: on the glass the characters sit well below the
+    // legends - the gap is about one and a half times the height of a character (photo of a real display)
+    const float x0 = x + 14 * s, ly = y + 9 * s, cy = y + 83 * s;
     // annunciators
     for (int i = 0; i < nleg; i++) {
         const VfdLegend &l = VFD_LEGENDS[i];
@@ -242,12 +243,23 @@ void VfdRenderer::draw(const Panel &p, float x, float y, uint32_t ticks, float s
         SDL_Texture *lg = pre ? pleg[i] : leg[i], *lgg = pre ? pleg_glow[i] : leg_glow[i];
         SDL_Rect di{ (int)d.x, (int)d.y, (int)d.w, (int)d.h };
         if (on) {
-            color(lgg, LIT, 80); SDL_SetTextureBlendMode(lgg, SDL_BLENDMODE_ADD);
+            color(lgg, lit_, 80); SDL_SetTextureBlendMode(lgg, SDL_BLENDMODE_ADD);
             if (pre) SDL_RenderCopy(R, lgg, nullptr, &di); else SDL_RenderCopyF(R, lgg, nullptr, &d);
-            color(lg, LIT);
-        } else color(lg, LEG_GHOST);
+            color(lg, lit_);
+        } else color(lg, leg_ghost_);
         if (pre) SDL_RenderCopy(R, lg, nullptr, &di); else SDL_RenderCopyF(R, lg, nullptr, &d);
     }
     // characters
     for (int i = 0; i < Panel::COLS; i++) cell(p, i, x0 + i * PITCH * s, cy, s);
+}
+
+void VfdRenderer::set_colour(uint32_t lit) {
+    lit_ = lit;
+    if (lit == 0x6ff5ea) { ghost_ = 0x071716; leg_ghost_ = 0x0b2120; return; }    // the original
+    auto dim = [](uint32_t c, float k) {
+        uint32_t r = 0;
+        for (int s = 0; s <= 16; s += 8) r |= (uint32_t)(((c >> s) & 255) * k + 0.5f) << s;
+        return r;
+    };
+    ghost_ = dim(lit, 0.075f); leg_ghost_ = dim(lit, 0.125f);
 }

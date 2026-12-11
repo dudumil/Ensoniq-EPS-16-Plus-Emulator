@@ -1,4 +1,5 @@
 // Ensoniq ES5510 ESP - see es5510.h for attribution.
+#include "state_io.h"
 #include "es5510.h"
 #include <cstring>
 #include <cstdio>
@@ -565,4 +566,13 @@ void ES5510::list_program(FILE *f) {
         fprintf(f, "\n");
     }
     fprintf(f, "dlength=%06x memsiz shift=%d abase=%06x bbase=%06x dbase=%06x sigreg=%06x halted=%d host_serial=%02x\n", dlength, memshift, abase, bbase, dbase, sigreg, state == HALTED, host_serial);
+}
+
+// ------------------------------------------------------------------ save states
+void ES5510::snap(StateIO &s) {
+    s.tag("ESP ");
+    s(dram_mask, state, alu, mulacc, ram, ram_p, ram_pp, halt_asserted, read_pending, pc, refresh_pc, gpr, ser, machl,
+      mac_overflow, dil, memsiz, memmask, memincrement, memshift, dlength, abase, bbase, dbase, sigreg, mulshift, ccr,
+      cmr, dol, dol_count, instr, dec, dram, dol_latch, dil_latch, gpr_latch, dadr_latch, instr_latch,
+      ram_ctl, host_control, host_serial);
 }

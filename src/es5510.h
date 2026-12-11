@@ -8,6 +8,7 @@
 
 class ES5510 {
 public:
+    void snap(struct StateIO &s);          // save states (state_io.h)
     static constexpr uint32_t DRAM_SIZE = 1 << 20;   // 16-bit words (ASR-10 has 256KB = 128K words, wraps)
     ES5510();
     void reset();

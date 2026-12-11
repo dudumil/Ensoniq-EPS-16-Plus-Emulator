@@ -7,6 +7,7 @@
 #include <atomic>
 #include <filesystem>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 #include <memory>
@@ -22,6 +23,7 @@ struct EngineSnapshot {
     bool disk = false, drive_busy = false;
     uint32_t scsi_activity = 0, scsi_writes = 0;
     std::string floppy, scsi;            // floppy image path, SCSI summary
+    std::string bus[8];                  // the image on each SCSI ID ("" = none)
     std::string status;                  // last message for the status line
     uint32_t status_serial = 0;
     bool booted = false;
@@ -54,6 +56,14 @@ public:
     void eject_disk();
     void attach_scsi(const std::string &path);
     void detach_scsi();
+    // the editor's SCSI page: an image on a given ID (type -1 = from the image, else a ScsiDevice::Type), or nothing
+    void mount_scsi(int id, const std::string &path, int type);
+    void unmount_scsi(int id);
+    std::vector<int> scsi_types() const;           // the kind chosen for each ID's image (-1 = from the image), for the project
+    void set_scsi_types(const std::vector<int> &t);   // (before restore())
+    // the stand-alone program's folders (eps16.cfg): floppy images, drive library, label pictures; kinds chosen there
+    struct Folders { std::string floppy, scsi_library, scsi_drives, labels; std::map<std::string, int> scsi_type; };
+    Folders folders() const;
     // settings come from the stand-alone program (eps16.cfg); call now and then (editor timer)
     // to pick up changes made there
     void check_settings();
@@ -62,7 +72,10 @@ public:
     // state saved with the host project
     std::string floppy_path() const;
     std::vector<std::string> scsi_paths() const;
-    void restore(const std::string &floppy, const std::vector<std::string> &scsi);
+    // machine = a save state (Eps16::save_state) or empty: then the EPS-16 Plus restarts with that floppy and SCSI drives;
+    // with a state it goes on where it was when the project was saved
+    void restore(const std::string &floppy, const std::vector<std::string> &scsi, const std::vector<uint8_t> &machine = {});
+    std::vector<uint8_t> machine_state();          // the whole machine, for the project (empty if not booted)
 
     EngineSnapshot snapshot();
     double emulated_seconds();                     // CPU time of the machine (diagnostics)
@@ -89,10 +102,18 @@ private:
     std::vector<uint8_t> midi_out;
     std::string status; uint32_t status_serial = 0;
     std::vector<std::string> scsi_list;            // images attached by the user, by SCSI ID
+    std::vector<int> scsi_type_list;               // their kinds (-1 = from the image)
+    mutable std::mutex fold_mx;
+    Folders folders_;
     std::string floppy;
     bool boot_scsi_ = false;
     bool fast_disk_ = true;                        // fast disk access (the app's option)
+public:
+    int colour() const { return colour_.load(); }  // display colour chosen in the app (display_colours.h)
+private:
+    std::atomic<int> colour_{0};
     bool turbo_prev_ = false;                      // the last block ran ahead (sound faded out)
+    std::atomic<int64_t> ctl_touch_ms_{-100000};  // last move of a slider or wheel (no fast disk access shortly after)
     std::string os_disk;                           // the OS disk image found at start (even when booting from SCSI)
     std::string scsi_folder;                       // chosen folder, "" = default
     std::string app_dir;                           // the stand-alone program's folder (from the .cfg)

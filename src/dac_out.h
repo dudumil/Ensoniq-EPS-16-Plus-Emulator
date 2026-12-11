@@ -23,6 +23,7 @@
 
 class DacOut {
 public:
+    void snap(struct StateIO &s);          // save states (state_io.h)
     enum Model { IDEAL = 0, TDA1541A = 1 };
     static const int CH = 8;            // main L/R, then the three expander buses (L/R each)
 

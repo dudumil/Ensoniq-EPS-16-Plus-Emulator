@@ -7,6 +7,7 @@
 
 class Hd63450 {
 public:
+    void snap(struct StateIO &s);          // save states (state_io.h)
     void reset();
     uint8_t read(int off);              // off = byte offset within the 256-byte register block
     void    write(int off, uint8_t v);

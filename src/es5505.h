@@ -8,6 +8,7 @@
 
 class ES5505 {
 public:
+    void snap(struct StateIO &s);          // save states (state_io.h)
     ES5505();
     void reset();
 

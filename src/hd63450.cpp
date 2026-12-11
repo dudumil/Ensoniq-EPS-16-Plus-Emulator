@@ -1,3 +1,4 @@
+#include "state_io.h"
 #include "hd63450.h"
 #include <cstdio>
 
@@ -146,4 +147,10 @@ int Hd63450::irq_vector() const {
 void Hd63450::update_irq() {
     bool s = irq_vector() >= 0;
     if (s != irq_state) { irq_state = s; if (irq_cb) irq_cb(s); }
+}
+
+// ------------------------------------------------------------------ save states
+void Hd63450::snap(StateIO &s) {
+    s.tag("DMAC");
+    s(chan, gcr, irq_state);
 }

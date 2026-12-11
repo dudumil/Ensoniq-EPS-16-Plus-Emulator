@@ -3,6 +3,7 @@
 #include "panel_art.h"
 #include "panel.h"
 #include "vfd.h"
+#include "hq_scale.h"
 #include <cmath>
 #include <cstring>
 #include <cstdlib>
@@ -28,6 +29,7 @@ RackUI::~RackUI() {
     for (auto *t : legend_px) if (t) SDL_DestroyTexture(t);
     if (glow) SDL_DestroyTexture(glow);
     for (auto *t : legend) if (t) SDL_DestroyTexture(t);
+    free_hq();
 }
 
 bool RackUI::init(SDL_Renderer *r) {
@@ -96,6 +98,7 @@ bool RackUI::init(SDL_Renderer *r) {
     if (!plate) return false;
     SDL_UpdateTexture(plate, nullptr, px.data(), tw * 4);
     SDL_SetTextureBlendMode(plate, SDL_BLENDMODE_BLEND);
+    plate_cpu = px; plate_tw = tw; plate_th = th;
 
     // ---- soft round glow for the LEDs
     const int gs = 32;
@@ -261,7 +264,7 @@ void RackUI::draw(const RackState &s, VfdRenderer &vfd) {
     // faceplate
     SDL_FRect pl{ X(85), Y(155), PW * K, PH * K };
     if (plate_px) SDL_RenderCopy(R, plate_px, nullptr, &plate_dst);
-    else SDL_RenderCopyF(R, plate, nullptr, &pl);
+    else SDL_RenderCopyF(R, plate_hq ? plate_hq : plate, nullptr, &pl);
     // screw heads in the ear slots are not drawn: the slots show what is behind the rack
 
     // ---- power switch, phones jack, volume
@@ -296,12 +299,13 @@ void RackUI::draw(const RackState &s, VfdRenderer &vfd) {
     }
     // purple rules: Page / track numbers / Data Entry, Sequencer
     {
-        const uint32_t PURPLE = 0x6c3a72;
-        auto hr = [&](float x0, float x1, float y) { fill(prect(x0, y - 0.35f, x1, y + 0.35f), PURPLE); };
+        const uint32_t PURPLE = accent_;
+        // (a pair of thin lines, as printed)
+        auto hr = [&](float x0, float x1, float y) { fill(prect(x0, y - 1.5f, x1, y - 0.85f), PURPLE); fill(prect(x0, y + 0.85f, x1, y + 1.5f), PURPLE); };
         hr(60, 143, 531); hr(179, 265, 531);
         for (int i = 0; i < 7; i++) hr(275 + 27.5f * i, 293.5f + 27.5f * i, 531);
         hr(468, 470, 531); hr(470, 547, 531); hr(606, 672.5f, 531);
-        hr(534, 550, 379.5f); hr(602, 672.5f, 379.5f);
+        hr(521, 546.5f, 379.5f); hr(605.5f, 672.5f, 379.5f);
     }
     // arrow triangles (outlines) above / beside the cursor buttons
     auto tri = [&](float x1, float y1, float x2, float y2, float x3, float y3) {
@@ -371,7 +375,7 @@ void RackUI::draw(const RackState &s, VfdRenderer &vfd) {
     for (const PanelLegend &l : PANEL_LEGENDS) {
         SDL_FRect d{ X(l.x), Y(l.y), l.w * K, l.h * K };
         if (i < (int)legend_px.size()) { SDL_RenderCopy(R, legend_px[i], nullptr, &legend_dst[i]); i++; }
-        else SDL_RenderCopyF(R, legend[i++], nullptr, &d);
+        else { SDL_RenderCopyF(R, i < (int)legend_hq.size() && legend_hq[i] ? legend_hq[i] : legend[i], nullptr, &d); i++; }
     }
     (void)BG;
 }
@@ -429,4 +433,38 @@ void RackUI::changed_regions(const RackState &a, const RackState &b, std::vector
     // floppy drive (its LED's glow reaches past it), SCSI LED
     if (a.disk != b.disk || a.drive_busy != b.drive_busy) addp(678, 349, 742, 544);
     if (scsi_led(b) != last_scsi_lit) addp(697, 327, 722, 347);   // (as last drawn)
+}
+
+// ------------------------------------------------------------------ copies at the window's pixel size
+void RackUI::free_hq() {
+    if (plate_hq) SDL_DestroyTexture(plate_hq);
+    plate_hq = nullptr;
+    for (auto *t : legend_hq) if (t) SDL_DestroyTexture(t);
+    legend_hq.clear();
+}
+
+uint32_t RackUI::legend_colour(int i) const {
+    Uint8 r = 255, g = 255, b = 255;
+    if (i < (int)legend.size() && legend[i]) SDL_GetTextureColorMod(legend[i], &r, &g, &b);
+    return ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
+}
+
+void RackUI::set_pixel_scale(float ps) {
+    if (!R || ps <= 0 || std::fabs(ps - hq_ps) < 0.002f) return;
+    hq_ps = ps;
+    free_hq();
+    plate_hq = hq_texture(R, plate_cpu.data(), plate_tw, plate_th, (int)std::lround(PW * K * ps), (int)std::lround(PH * K * ps));
+    int i = 0;
+    for (const PanelLegend &l : PANEL_LEGENDS) {
+        std::vector<uint32_t> a((size_t)l.tw * l.th);
+        for (size_t k = 0; k < a.size(); k++) {
+            uint8_t b = PANEL_LEGEND_ALPHA[l.offset + k / 2];
+            uint32_t v = ((k & 1) ? b >> 4 : b & 15) * 17;
+            a[k] = (v << 24) | 0xffffff;
+        }
+        SDL_Texture *t = hq_texture(R, a.data(), l.tw, l.th, (int)std::lround(l.w * K * ps), (int)std::lround(l.h * K * ps));
+        if (t) { uint32_t c = legend_colour(i); SDL_SetTextureColorMod(t, c >> 16, (c >> 8) & 255, c & 255); }
+        legend_hq.push_back(t);
+        i++;
+    }
 }

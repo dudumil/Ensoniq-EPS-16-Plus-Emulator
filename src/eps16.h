@@ -28,12 +28,20 @@
 #include "es5505.h"
 #include "es5510.h"
 #include "dac_out.h"
+#include "adc_in.h"
 #include "panel.h"
 #include "scsi.h"
 #include "flash_bank.h"
 
 class Eps16 {
 public:
+    void snap(struct StateIO &s);          // save states (state_io.h)
+    // Save states: the whole machine (not the ROM, not the disks: the floppy goes back in from its
+    // file, the SCSI drives and the FB-2's contents stay as they are). load_state() refuses a state made with other ROMs.
+    std::vector<uint8_t> save_state();
+    std::vector<uint8_t> save_state_raw();                     // (the same in two steps: the copy, quick,
+    static std::vector<uint8_t> pack_state(const std::vector<uint8_t> &raw);   //  and the packing, done without the machine)
+    bool load_state(const std::vector<uint8_t> &data, std::string *why = nullptr);
     Eps16();
     bool load_rom(const std::string &even, const std::string &odd);
     bool load_rom_dir(const std::string &dir);
@@ -60,7 +68,12 @@ public:
     void feed_input(const float *lr, size_t frames, double rate);
     float in_peak = 0;
 
-    void midi_in(uint8_t b) { duart.rx_byte(0, b); }
+    // MIDI In. Patch Select from another Ensoniq (controller 70: 0x40 left, 0x20 right) also works the
+    // Patch Select input of the panel, so that the edit pages show it (OO / *O / O* / **) as with the
+    // buttons; the message still reaches the OS as MIDI
+    void midi_in(uint8_t b) { duart.rx_byte(0, b); watch_patch_select(b); }
+    uint8_t ps_status = 0, ps_ctl = 0; int ps_got = 0;
+    void watch_patch_select(uint8_t b);
     std::function<void(uint8_t)> midi_out;
 
     double out_rate = 44100.0;
@@ -86,6 +99,12 @@ public:
     Wd33c93 scsi;
     bool scsi_fitted = true;
     FlashBank flash;                       // FB-2 Flash Bank (OTIS bank 0), when installed
+    // Memory mod (experimental): 2 MB of RAM on the J2 connector instead of the FB-2, as OTIS bank 0
+    // = CPU $400000-$5FFFFF (4 rows of 256K words picked by MA9/MA10 with CAS0, like bank 1). The
+    // stock OS does not use it (it takes anything under $600000 for flash): the OS has to be patched.
+    std::vector<uint16_t> wave0;           // (empty when not fitted)
+    void set_bank0_ram(bool on) { wave0.assign(on ? (1u << 20) : 0, 0); }
+    bool bank0_ram() const { return !wave0.empty(); }
 
     std::vector<uint8_t> rom;
     std::vector<uint8_t> ram;              // OS RAM
@@ -129,13 +148,26 @@ private:
     bool irq_duart = false, irq_dmac = false, irq_otis = false;
     void update_ipl();
     void otis_frame();
-    float next_input();
+    int16_t pcm78();                       // one conversion of the sampling input (the PCM78)
     uint64_t ser_clock = 0, ser_next = 0;  // OTIS clocks, for the serial word timing
     double esp_rate = 44643;
     std::mutex input_mx;
     std::deque<float> input;
     double input_rate = 44100, in_pos = 0;
     float in_last = 0;
+    // The analog section between the SAMPLE IN jack and the PCM78 (main board, sheet 3), run on the
+    // input at the computer's rate: C148 / C149 (10 uF back to back) into R156 100K (a 0.32 Hz high
+    // pass); the input preamp's R136 220K || C128 10 pF (one pole at 72 kHz); the INPUT FILTER, two
+    // equal third-order low-pass sections on NE5532s (R153 / R138 / R139 1.78K, C114 4700 pF to ground,
+    // C130 || C131 2 x 8200 pF feedback, C142 470 pF; then R154 / R157 / R158, C151, C154 || C155, C153):
+    // each a pole at 26.2 kHz and a pair at 27.4 kHz, Q 1.21 (+0.8 dB at 18 kHz, -1.2 dB at 25 kHz,
+    // -5.7 at 30, -19 at 40). Then the track and hold (U47/C, C116, U50/B) and the PCM78.
+    adc::Biquad in_flt[6];
+    double in_flt_rate = 0;
+    adc::Reader in_adc;                    // the input between the computer's samples (adc_in.h)
+    adc::Sar in_sar;                       // the PCM78's bit weights
+    adc::Rng in_noise{78};
+    bool in_sar_made = false;
     int unknown_budget = 300;
     bool dskchg = false;                   // /DSKCHG pin state (true = high = no change)
     unsigned last_steps = 0;

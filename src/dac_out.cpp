@@ -1,4 +1,5 @@
 // D/A converters (Philips TDA1541A) and the step to the computer's rate - see dac_out.h.
+#include "state_io.h"
 #include "dac_out.h"
 #include <cmath>
 #include <algorithm>
@@ -234,4 +235,10 @@ void DacOut::push(const float *x, bool aux, double in_rate, double out_rate, std
         t_next += step;
     }
     if (n >= (1L << 24)) { n -= 1L << 24; t_next -= (double)(1L << 24); }   // (a multiple of HIST: the ring is unchanged)
+}
+
+// ------------------------------------------------------------------ save states
+void DacOut::snap(StateIO &s) {
+    s.tag("DAC ");
+    s(hp_x, hp_y, hist, n, t_next, noise);
 }

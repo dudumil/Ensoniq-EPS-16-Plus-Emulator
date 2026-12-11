@@ -12,6 +12,7 @@
 #include <deque>
 #include <memory>
 #include <functional>
+#include "raw_disk.h"
 
 class ScsiDevice {
 public:
@@ -31,9 +32,11 @@ public:
     uint32_t block_size = 512;      // current logical block size (MODE SELECT can change it)
     uint64_t bytes = 0;
     std::string describe() const;
+    uint32_t raw_sector = 0, raw_data = 0;   // a raw CD image (.bin, 2352-byte sectors): the user data's offset in each
 
 private:
     FILE *f = nullptr;
+    std::unique_ptr<RawDisk> raw;       // a physical drive (read-only) instead of an image file
     uint8_t sense_key = 0, asc = 0, ascq = 0;
     uint8_t check(uint8_t key, uint8_t a, uint8_t q = 0) { sense_key = key; asc = a; ascq = q; return 0x02; }
     bool read_blocks(uint64_t lba, uint32_t n, std::vector<uint8_t> &out);
@@ -41,8 +44,20 @@ private:
     uint64_t blocks() const { return bytes / block_size; }
 };
 
+// A raw CD image (a .bin of 2352-byte sectors, each with its sync pattern and header): the offset of the
+// 2048 bytes of user data in each sector (16 for mode 1, 24 for mode 2 form 1), 0 if it is not one
+uint32_t scsi_raw_cd_offset(const std::string &path);
+// a ZuluSCSI-style file name (HD3.img, CD5.iso, RE2_1024.img, MO4.img): its ID, kind and block size (0 = default)
+bool scsi_parse_zulu(const std::string &fname, int &id, ScsiDevice::Type &type, int &bs);
+// the first n bytes of an image as the drive gives them (the user data of a raw CD image)
+bool scsi_image_head(const std::string &path, std::vector<uint8_t> &out, size_t n);
+// CD-ROM or hard disk, from the image: a raw CD image, an ISO 9660 CD, an Ensoniq CD (device type 5 in its
+// device block, or nothing in its block 0), or the extension of a CD image (.iso, .cdr, .toast) -> CD; else HD
+ScsiDevice::Type scsi_guess_type(const std::string &path);
+
 class Wd33c93 {
 public:
+    void snap(struct StateIO &s);          // save states (state_io.h)
     void reset();
     // host interface ($FC5001 = address register / auxiliary status, $FC5003 = data)
     uint8_t read(int a);
@@ -61,7 +76,8 @@ public:
     // attach images found in a directory using ZuluSCSI names; returns a report
     std::string attach_dir(const std::string &dir, int host_id = 3);
     // attach one file named like ZuluSCSI (HD3.img, CD5.iso...); returns "" if the name doesn't match
-    std::string attach_file(const std::string &path, int host_id = 3);
+    // iso_id >= 0: an .iso image (not named for an ID) goes on that ID, replacing what was there
+    std::string attach_file(const std::string &path, int host_id = 3, int iso_id = -1);
     std::string summary() const;        // one line per attached device
     // bus activity counter (commands and data bytes), read by the front end for the drive LED
     std::atomic<uint32_t> activity{0};
@@ -69,6 +85,7 @@ public:
     std::atomic<uint32_t> writes{0};
     bool force_readonly = false;
     bool attach(int id, const std::string &path, ScsiDevice::Type type, int block_size = 0);
+    std::string attach_error;           // why the last attach() failed (physical drives)
     void raise(uint8_t code);           // queue an interrupt (status code)
 
 private:

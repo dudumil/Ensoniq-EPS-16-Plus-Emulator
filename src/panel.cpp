@@ -1,3 +1,4 @@
+#include "state_io.h"
 #include "panel.h"
 #include <cstdio>
 #include <cstring>
@@ -11,7 +12,7 @@ void Panel::reset() {
     // at power-up the panel lights the eight yellow ("selected") instrument LEDs: the boot ROM
     // leaves them alone, and the OS turns all the LEDs off when it starts (after LOADING SYSTEM)
     for (int i = 8; i < 16; i++) ind[i] = 1;
-    cx = 0; pending = 0; meter = meter_peak = 0; meter_follow = 0; mode60 = 0; attr_active = false;
+    cx = 0; pending = 0; meter = meter_peak = 0; meter_on = false; meter_follow = 0; mode60 = 0; attr_active = false;
 }
 
 std::string Panel::attr_line(int t) const {
@@ -25,7 +26,7 @@ void Panel::put(uint8_t c) {
         disp[cx] = (c >= 0x20 && c < 0x7f) ? c : '?';
         // the text attribute set by $60 applies until the end of the field ($72); later writes
         // (e.g. the bar counter updated while a song plays) keep the cell's underline
-        if (attr_active) attr[cx] = (uint8_t)((attr[cx] & 2) | ((mode60 & 2) ? 1 : 0) | ((mode60 & 1) ? 0 : 4));   // bit 1 = edit cursor
+        if (attr_active) attr[cx] = (uint8_t)((attr[cx] & 10) | ((mode60 & 2) ? 1 : 0) | ((mode60 & 1) ? 0 : 4));   // bit 1 = edit cursor, bit 3 = marked
         updates++;
     }
     if (cx < COLS) cx++;
@@ -47,7 +48,7 @@ void Panel::rx_from_cpu(uint8_t b) {
             ind3[b & 15] = cmd == 0x7a ? 1 : cmd == 0x7b ? 0 : 2; updates++; break;
         case 0x73: if (eps) { meter_a = b; break; }   // EPS-16 Plus: one argument; the levels follow the $F7 sync
                    meter_a = b; pending = 0x173; break;   // first of two arguments
-        case 0x173: meter = b; updates++; break;
+        case 0x173: meter = b; meter_on = true; updates++; break;
         case 0x60: mode60 = b; attr_active = true; break;   // character attribute for following text (bit 1 = underline)
         }
     } else if (eps && meter_follow > 0 && b <= 0x1f) {
@@ -55,6 +56,7 @@ void Panel::rx_from_cpu(uint8_t b) {
         // a second byte, the peak-hold position. Anything else ends it (a later $00-$1F is a
         // cursor position again).
         if (meter_follow == 2) { meter = b; meter_peak = 0; } else meter_peak = b;
+        meter_on = true;
         meter_follow--; updates++;
     } else if (b <= 0x1f) {
         cx = b;                                 // cursor position
@@ -78,7 +80,7 @@ void Panel::rx_from_cpu(uint8_t b) {
             }
             break;
         case 0x66: field_start = field_end = 0; field_open = field_rewrite = false;
-            memset(disp, ' ', sizeof(disp)); memset(attr, 0, sizeof(attr)); cx = 0; mode60 = 1; meter = meter_peak = 0; meter_follow = 0; updates++; break;
+            memset(disp, ' ', sizeof(disp)); memset(attr, 0, sizeof(attr)); cx = 0; mode60 = 1; meter = meter_peak = 0; meter_follow = 0; meter_on = false; updates++; break;
         case 0x60: case 0x73:
         case 0x74: case 0x75: case 0x76:
         case 0x77: case 0x78: case 0x79:
@@ -87,10 +89,15 @@ void Panel::rx_from_cpu(uint8_t b) {
         // edit cursor (underline under the character being edited, e.g. a layer on the
         // Edit/Instrument PATCH= page or a letter when renaming)
         case 0x65: if (cx > 0) cx--; break;                                     // cursor left
-        case 0x67: if (cx < COLS) attr[cx] |= 2; updates++; break;              // show edit cursor here
-        case 0x69: if (cx < COLS) attr[cx] &= ~2; updates++; break;             // remove edit cursor here
-        case 0x6a: if (cx < COLS) { attr[cx] &= ~2; cx++; } updates++; break;   // remove it and step right
-        case 0x68: if (cx < COLS) { attr[cx] |= 2; cx++; } updates++; break;    // mark this character and step right
+        case 0x67:                                  // show the edit cursor here: there is one, so it leaves where it was
+            // (pressing Patch Select on the PATCH= page rewrites the layers and puts it on layer 1 without
+            // taking it off the layer it was on)
+            for (int i = 0; i < COLS; i++) attr[i] &= ~2;
+            if (cx < COLS) attr[cx] |= 2;
+            updates++; break;
+        case 0x69: if (cx < COLS) attr[cx] &= ~10; updates++; break;             // remove edit cursor here
+        case 0x6a: if (cx < COLS) { attr[cx] &= ~10; cx++; } updates++; break;   // remove it and step right
+        case 0x68: if (cx < COLS) { attr[cx] |= 8; cx++; } updates++; break;    // mark this character and step right
                                                     // (the choice in "KEEP = OLD NEW" prompts)
         case 0xfc: reply = 0xfc; break;        // query: answered by $FC,$01 below
         case 0xe7: reply = 0x00; break;
@@ -148,4 +155,12 @@ std::string Panel::annunciators() const {
     s += s.empty() ? "| " : " | ";
     add(ANN_RIGHT, ind3);
     return s;
+}
+
+// ------------------------------------------------------------------ save states
+void Panel::snap(StateIO &s) {
+    s.tag("PANL");
+    s(held, disp, attr, ind, ind2, ind3, meter, meter_a, meter_peak, meter_follow, cx, mode60, attr_active, field_start,
+      field_end, field_old_end, field_writes, field_open, field_rewrite, pending);
+    updates++;
 }

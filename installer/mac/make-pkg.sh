@@ -119,7 +119,7 @@ F_LO=\$(choose_rom "$ROM_LO_LABEL") || stop
 while true; do
     F_HI=\$(choose_rom "$ROM_HI_LABEL") || stop
     [ "\$F_HI" != "\$F_LO" ] && break
-    say "That is the low firmware file again: choose the high one."
+    say "That is the same firmware file again: choose the other one."
 done
 while true; do
     F_OS=\$(pick "$OS_LABEL" '"img", "hfe", "ede", "eda", "IMG", "HFE", "EDE", "EDA"'); [ -z "\$F_OS" ] && stop
@@ -129,6 +129,14 @@ while true; do
     elif [ "\$n" -lt 1024 ]; then say "That disk image is too small. Choose another one."
     else break; fi
 done
+# the two firmware files the other way round (dumps are not named the same everywhere): the one
+# with the 68000's reset vector in the right byte order is the high (even bytes) one
+vec_ok() {   # \$1 = even bytes file, \$2 = odd bytes file
+    e=\$(od -An -tu1 -N4 "\$1" | tr -s ' '); o=\$(od -An -tu1 -N4 "\$2" | tr -s ' ')
+    set -- \$e \$o    # e0 e1 e2 e3 o0 o1 o2 o3: SSP = e0 o0 e1 o1, PC = e2 o2 e3 o3
+    [ \$# -eq 8 ] && [ \$(( \$6 % 2 )) -eq 0 ] && [ \$(( \$8 % 2 )) -eq 0 ] && [ "\$3" -eq 0 ] && [ \$(( \$7 + \$4 + \$8 )) -ne 0 ]
+}
+if ! vec_ok "\$F_HI" "\$F_LO" && vec_ok "\$F_LO" "\$F_HI"; then t="\$F_LO"; F_LO="\$F_HI"; F_HI="\$t"; fi
 cp "\$F_LO" "\$STAGE/\$LO" && cp "\$F_HI" "\$STAGE/\$HI" && cp "\$F_OS" "\$STAGE/" || { say "The files could not be copied."; exit 1; }
 exit 0
 EOF

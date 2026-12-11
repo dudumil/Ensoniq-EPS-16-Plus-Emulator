@@ -1,3 +1,4 @@
+#include "state_io.h"
 #include <cstdlib>
 #include <cstdio>
 #include "duart.h"
@@ -100,7 +101,7 @@ void Duart::write(int reg, uint8_t v) {
         switch ((v >> 4) & 7) {
         case 1: ch.mrptr = 0; break;
         case 2:
-            ch.rx_en = false; ch.fifo_n = 0; if (c != 1) ch.rxq.clear(); break;
+            ch.rx_en = false; ch.fifo_n = 0; break;   // (bytes still on their way are not lost)
         case 3: ch.tx_en = false; ch.thr_full = false; ch.tx_busy = false; break;
         case 4: ch.sr &= 0x0f; break;
         case 5: isr &= c ? ~0x40 : ~0x04; break;
@@ -157,7 +158,8 @@ void Duart::run(double clocks) {
             ch.tx_t -= clocks;
             if (ch.tx_t <= 0) { ch.tx_busy = false; if (tx) tx(c, ch.tx_sh); update_sr(c); }
         }
-        if (!ch.tx_busy && ch.thr_full && ch.tx_en) {
+        // (a disabled transmitter still sends what is in its holding register: MC68681 data sheet)
+        if (!ch.tx_busy && ch.thr_full) {
             ch.tx_sh = ch.thr; ch.thr_full = false; ch.tx_busy = true; ch.tx_t = byte_clocks(c);
             update_sr(c);
         }
@@ -179,4 +181,13 @@ void Duart::run(double clocks) {
             ch.rx_t = byte_clocks(c);
         }
     }
+}
+
+// ------------------------------------------------------------------ save states
+void Duart::snap(StateIO &s) {
+    s.tag("DUAR");
+    s(ip, opr, baud, ivr);
+    for (auto &c : chan) s(c.mr1, c.mr2, c.csr, c.sr, c.mrptr, c.rx_en, c.tx_en, c.rxq, c.fifo, c.fifo_n, c.thr, c.thr_full,
+                         c.tx_busy, c.tx_t, c.tx_sh, c.rx_t);
+    s(acr, imr, isr, ipcr, opcr, ctur, ctlr, counter, ct_running, ct_half, half_period_irq, ct_acc, irq_state);
 }

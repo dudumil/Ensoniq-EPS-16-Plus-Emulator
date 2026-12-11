@@ -29,6 +29,7 @@
 
 class Panel {
 public:
+    void snap(struct StateIO &s);          // save states (state_io.h)
     int  meter_follow = 0;
     bool eps = false;      // EPS-16 Plus: $73 (meter) takes one argument
     bool rack = false;                     // identify as the rack unit ($FC query answered with $01)
@@ -55,6 +56,10 @@ public:
     uint8_t ind3[16];                      // right annunciators ($7A on / $7B off / $7C blink)
     std::string annunciators() const;      // lit annunciator legends, e.g. "LOAD* INST BANK | STOP" (* = blinking)
     int     meter = 0, meter_a = 0, meter_peak = 0;        // bar graph ($73 a b): b = level in character cells
+    bool    meter_on = false;              // a level meter is on the line: '^' cells are part of it (the OS writes
+                                           // '^' where the sampling threshold's '*' was)
+    // a cell that shows the meter's bar (when lit): a space, or '^' while the meter is on
+    bool meter_cell(int i) const { return disp[i] == ' ' || (disp[i] == '^' && meter_on); }
     int     cx = 0;
     int     mode60 = 0;
     bool    attr_active = false;           // $60 attribute applies to the text written until $72

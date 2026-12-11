@@ -11,6 +11,7 @@
 
 class Wd1772 {
 public:
+    void snap(struct StateIO &s);          // save states (state_io.h)
     void reset();
     uint8_t read(int reg);              // 0 status, 1 track, 2 sector, 3 data
     void    write(int reg, uint8_t v);

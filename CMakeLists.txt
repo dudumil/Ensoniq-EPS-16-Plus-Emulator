@@ -26,13 +26,13 @@ set(SDL2_SOURCE_DIR "" CACHE PATH "Local SDL2 source tree (empty = download) for
 
 # --- Musashi 68000 core
 add_library(musashi STATIC
-  musashi/m68kcpu.c musashi/m68kops.c musashi/m68kdasm.c musashi/softfloat/softfloat.c)
+  musashi/m68kcpu.c musashi/m68kops.c musashi/m68kdasm.c musashi/m68kstate.c musashi/softfloat/softfloat.c)
 target_include_directories(musashi PUBLIC musashi musashi/softfloat src)
 
 # --- machine core
 add_library(eps16core STATIC
   src/eps16.cpp src/dac_out.cpp src/duart.cpp src/wd1772.cpp src/hd63450.cpp
-  src/es5505.cpp src/es5510.cpp src/panel.cpp src/scsi.cpp src/efe_disk.cpp src/flash_bank.cpp)
+  src/es5505.cpp src/es5510.cpp src/panel.cpp src/scsi.cpp src/raw_disk.cpp src/efe_disk.cpp src/flash_bank.cpp)
 target_include_directories(eps16core PUBLIC src musashi)
 target_link_libraries(eps16core PUBLIC musashi)
 
@@ -55,7 +55,7 @@ if(EPS16_GUI)
   else()
     find_package(SDL2 REQUIRED)
   endif()
-  add_executable(eps16 src/sdl_main.cpp src/vfd.cpp src/rack_ui.cpp src/ui_text.cpp src/native_menu.cpp src/audio_io.cpp src/settings.cpp third_party/rtaudio/RtAudio.cpp)
+  add_executable(eps16 src/sdl_main.cpp src/faceplate.cpp src/sample_export.cpp src/vfd.cpp src/rack_ui.cpp src/ui_text.cpp src/floppy_page.cpp src/scsi_page.cpp src/native_menu.cpp src/audio_io.cpp src/settings.cpp third_party/rtaudio/RtAudio.cpp)
   if(APPLE)
     # EPS-16-Plus.app: ROMs and the OS disk in Contents/Resources/roms, icon, microphone permission
     set_target_properties(eps16 PROPERTIES

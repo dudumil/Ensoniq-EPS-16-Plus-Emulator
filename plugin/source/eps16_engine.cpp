@@ -206,7 +206,10 @@ void Eps16Engine::process(float *const *out, const float *in_l, const float *in_
     // Fast disk access: while a file loads or saves (sequencer stopped) the machine also runs ahead
     // for up to ~40% of this block's duration of host time; that sound is dropped, so the outputs fade
     // out over the first such block and back in after the last one.
-    const bool fast = fast_disk_ && m->disk_busy();
+    // (not while a slider or wheel moves: browsing the files with the Data Entry slider reads the
+    // disk, and the OS must see the slider at the machine's own pace)
+    const int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const bool fast = fast_disk_ && m->disk_busy() && now_ms - ctl_touch_ms_ > 500;
     if (fast || turbo_prev_) {
         for (int c = 0; c < 8; c++) {
             if (!out[c]) continue;
@@ -252,6 +255,7 @@ void Eps16Engine::button(int idx, bool down) {
 }
 
 void Eps16Engine::analog(int ch, uint16_t v) {
+    ctl_touch_ms_ = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     push(cmd_mx, cmds, [ch, v](Eps16 &a) { if (ch >= 0 && ch < 8) a.analog[ch] = v; });
 }
 
@@ -280,6 +284,17 @@ void Eps16Engine::flash_tick() {
 
 void Eps16Engine::insert_files(const std::vector<std::string> &files) {
     push(cmd_mx, cmds, [this, files](Eps16 &a) {
+        if (efe::too_big_for_floppy(files, false)) {      // too big for a floppy: on a temporary SCSI hard disk, on a free ID
+            std::string path, label, err = efe::make_scsi_disk_file(files, false, "eps16-scsi-", path, label);
+            if (!err.empty()) { set_status(err); return; }
+            int id = -1;
+            for (int c : { 5, 6, 4, 2, 1, 0, 7 }) if (id < 0 && (!a.scsi.dev[c] || a.scsi.dev[c]->path.find("eps16-scsi-") != std::string::npos)) id = c;
+            if (id < 0) { set_status("Too big for a floppy disk, and every SCSI ID is in use"); return; }
+            if (!a.scsi.attach(id, path, ScsiDevice::HD)) { set_status("Cannot mount " + path); return; }
+            const std::string n = std::to_string(id);
+            set_status((files.size() == 1 ? "\"" + label + "\"" : std::to_string(files.size()) + " files") + " went on a SCSI hard disk (ID " + n + "): hold Power ~1 s (reset), then CMD > System > CHANGE STORAGE DEVICE = SCSI " + n + ", then LOAD");
+            return;
+        }
         std::string path, label, err = efe::make_disk_file(files, false, "eps16-", path, label);
         if (!err.empty()) { set_status(err); return; }
         if (a.fdc.dirty) a.fdc.save();
@@ -296,7 +311,7 @@ void Eps16Engine::insert_disk(const std::string &path) {
         if (!ec && size > 2 * 1024 * 1024 && !hfe::is_hfe_path(path)) {      // a hard disk image: on the SCSI bus
             bool before[8];
             for (int i = 0; i < 8; i++) before[i] = a.scsi.dev[i] != nullptr;
-            std::string r = a.scsi.attach_file(path);
+            std::string r = a.scsi.attach_file(path, 3, 4);
             for (int i = 0; i < 8; i++) if (!before[i] && a.scsi.dev[i]) {
                 if (scsi_list.size() <= (size_t)i) scsi_list.resize(i + 1);
                 scsi_list[i] = path;
@@ -323,11 +338,15 @@ void Eps16Engine::attach_scsi(const std::string &path) {
         int id = -1;
         for (int i = 0; i < 8 && id < 0; i++) if (i != 3 && !a.scsi.dev[i]) id = i;
         if (id < 0) { set_status("SCSI: no free ID"); return; }
-        if (!a.scsi.attach(id, path, ScsiDevice::HD)) { set_status("Cannot open " + path); return; }
+        if (!a.scsi.attach(id, path, scsi_guess_type(path))) { set_status("Cannot open " + path); return; }
         if (scsi_list.size() <= (size_t)id) scsi_list.resize(id + 1);
         scsi_list[id] = path;
         set_status("SCSI ID " + std::to_string(id) + ": " + path + "  (hold Power ~1 s so that the OS sees it)");
     });
+}
+
+static ScsiDevice::Type type_for(int t, const std::string &path) {
+    return t == ScsiDevice::HD || t == ScsiDevice::CD || t == ScsiDevice::REMOVABLE ? (ScsiDevice::Type)t : scsi_guess_type(path);
 }
 
 std::string Eps16Engine::scsi_folder_path() const {
@@ -344,7 +363,8 @@ std::string Eps16Engine::attach_scsi_folder(Eps16 &a) {
     for (auto &d : a.scsi.dev) d.reset();
     std::error_code ec;
     for (size_t i = 0; i < scsi_list.size(); i++)        // images attached one by one stay
-        if (!scsi_list[i].empty() && fs::exists(fs::u8path(scsi_list[i]), ec)) a.scsi.attach((int)i, scsi_list[i], ScsiDevice::HD);
+        if (!scsi_list[i].empty() && fs::exists(fs::u8path(scsi_list[i]), ec))
+            a.scsi.attach((int)i, scsi_list[i], type_for(i < scsi_type_list.size() ? scsi_type_list[i] : -1, scsi_list[i]));
     std::string d = scsi_folder_path();
     if (!d.empty()) a.scsi.attach_dir(d);
     return d;
@@ -364,6 +384,7 @@ void Eps16Engine::apply_settings(Eps16 &a, bool first) {
     Settings st; st.load(cfg);
     midi_channel = st.midi_remap ? st.kbd_channel : 0;
     fast_disk_ = st.fast_disk;
+    colour_ = st.colour;
     a.bus_to_main[0] = a.bus_to_main[1] = true;
     a.aux1_mix = st.aux_pair[0] != -2;
     if (first) { std::string f = FlashBank::file_for(app_dir, user_dir, st.flash_bank); if (!f.empty()) a.flash.load(f); }
@@ -371,17 +392,58 @@ void Eps16Engine::apply_settings(Eps16 &a, bool first) {
         a.flash.install(st.flash_bank);
         if (!first) { a.reset(); set_status(st.flash_bank ? "FB-2 Flash Bank installed (from the app's options): the EPS restarted" : "FB-2 Flash Bank removed (from the app's options): the EPS restarted"); }
     }
+    {
+        std::lock_guard<std::mutex> g(fold_mx);
+        folders_.floppy = st.floppy_dir; folders_.scsi_library = st.scsi_library; folders_.labels = st.labels_dir;
+        folders_.scsi_type = st.scsi_type;
+    }
     if (first || st.scsi_dir != scsi_folder) {
         scsi_folder = st.scsi_dir;
         std::string d = attach_scsi_folder(a);
         if (!first) set_status(d.empty() ? "No SCSI folder" : "SCSI folder (from the app): " + d + "  (hold Power ~1 s so that the OS sees the drives)");
     }
+    { std::lock_guard<std::mutex> g(fold_mx); folders_.scsi_drives = scsi_folder_path(); }
 }
 
 void Eps16Engine::check_settings() {
     if (!ok || cfg_time((fs::u8path(user_dir) / "eps16.cfg").u8string()) == cfg_stamp) return;
     push(cmd_mx, cmds, [this](Eps16 &a) { apply_settings(a, false); });
 }
+
+
+void Eps16Engine::mount_scsi(int id, const std::string &path, int type) {
+    if (id < 0 || id > 7 || id == 3) return;
+    push(cmd_mx, cmds, [this, id, path, type](Eps16 &a) {
+        for (int j = 0; j < 8; j++)                    // (an image on one ID at a time)
+            if (j != id && a.scsi.dev[j] && a.scsi.dev[j]->path == path) {
+                a.scsi.dev[j].reset();
+                if ((size_t)j < scsi_list.size()) scsi_list[j].clear();
+            }
+        if (!a.scsi.attach(id, path, type_for(type, path))) { set_status("Cannot open " + path); return; }
+        if (scsi_list.size() <= (size_t)id) scsi_list.resize(id + 1);
+        if (scsi_type_list.size() < scsi_list.size()) scsi_type_list.resize(scsi_list.size(), -1);
+        scsi_list[id] = path; scsi_type_list[id] = type;
+        set_status("SCSI ID " + std::to_string(id) + ": " + a.scsi.dev[id]->describe() + "  (hold Power ~1 s so that the OS sees it)");
+    });
+}
+
+void Eps16Engine::unmount_scsi(int id) {
+    if (id < 0 || id > 7) return;
+    push(cmd_mx, cmds, [this, id](Eps16 &a) {
+        a.scsi.dev[id].reset();
+        if ((size_t)id < scsi_list.size()) scsi_list[id].clear();
+        set_status("SCSI ID " + std::to_string(id) + ": empty");
+    });
+}
+
+std::vector<int> Eps16Engine::scsi_types() const {
+    std::vector<int> t = scsi_type_list;
+    t.resize(scsi_list.size(), -1);
+    return t;
+}
+void Eps16Engine::set_scsi_types(const std::vector<int> &t) { push(cmd_mx, cmds, [this, t](Eps16 &) { scsi_type_list = t; }); }
+
+Eps16Engine::Folders Eps16Engine::folders() const { std::lock_guard<std::mutex> g(fold_mx); return folders_; }
 
 void Eps16Engine::detach_scsi() {
     push(cmd_mx, cmds, [this](Eps16 &a) {
@@ -400,8 +462,21 @@ void Eps16Engine::power_reset() {
 std::string Eps16Engine::floppy_path() const { return floppy; }
 std::vector<std::string> Eps16Engine::scsi_paths() const { return scsi_list; }
 
-void Eps16Engine::restore(const std::string &fl, const std::vector<std::string> &scsi) {
-    push(cmd_mx, cmds, [this, fl, scsi](Eps16 &a) {
+std::vector<uint8_t> Eps16Engine::machine_state() {
+    std::vector<uint8_t> raw;
+    {
+        std::lock_guard<std::mutex> g(g_mx);
+        if (!ok || !m) return raw;
+        activate();                        // (the CPU registers are in Musashi's globals)
+        run_commands();
+        if (m->fdc.dirty) m->fdc.save();   // the state takes the floppy back from its file
+        raw = m->save_state_raw();
+    }
+    return Eps16::pack_state(raw);         // (packed without holding up the audio thread)
+}
+
+void Eps16Engine::restore(const std::string &fl, const std::vector<std::string> &scsi, const std::vector<uint8_t> &machine) {
+    push(cmd_mx, cmds, [this, fl, scsi, machine](Eps16 &a) {
         std::error_code ec;
         bool any = false;
         scsi_list.clear();
@@ -420,6 +495,18 @@ void Eps16Engine::restore(const std::string &fl, const std::vector<std::string> 
             if (a.fdc.dirty) a.fdc.save();
             if (a.fdc.load(fl)) floppy = fl;
         }
+        if (!machine.empty()) {                      // the machine as it was when the project was saved
+            std::string why;
+            if (a.load_state(machine, &why)) {
+                floppy = a.fdc.has_disk() ? a.fdc.path : std::string();
+                a.audio.clear(); a.audio_aux.clear();
+                set_status(why.empty() ? "Resumed where the project was saved" : "Resumed where the project was saved (" + why + ")");
+                return;
+            }
+            set_status("The saved machine state could not be used (" + why + "): the EPS-16 Plus restarted");
+            a.reset();
+            return;
+        }
         if (any || !fl.empty()) a.reset();           // the OS looks for SCSI devices when it boots
     });
 }
@@ -434,6 +521,7 @@ EngineSnapshot Eps16Engine::snapshot() {
     s.disk = m->fdc.has_disk(); s.drive_busy = m->fdc.motor_on(); s.scsi_activity = m->scsi.activity.load(std::memory_order_relaxed);
     s.scsi_writes = m->scsi.writes.load(std::memory_order_relaxed);
     s.floppy = s.disk ? m->fdc.path : std::string();
+    for (int i = 0; i < 8; i++) s.bus[i] = m->scsi.dev[i] ? m->scsi.dev[i]->path : std::string();
     s.scsi = m->scsi.summary();
     s.status = ok ? status : err; s.status_serial = status_serial;
     return s;

@@ -24,6 +24,10 @@ public:
     // returns false when nothing changed. dirty() = the rectangle that was redrawn.
     bool render(const RackState &s);
     void invalidate() { have_prev = false; }
+    void set_colour(uint32_t vfd_colour, uint32_t accent) {      // display colour (and the purple rules)
+        if (vfd && vfd->colour() != vfd_colour) { vfd->set_colour(vfd_colour); have_prev = false; }
+        if (rack && rack->accent() != accent) { rack->set_accent(accent); have_prev = false; }
+    }
     SDL_Rect dirty() const { return dirty_; }
     const uint32_t *pixels() const;
     int pitch() const;                      // bytes per row

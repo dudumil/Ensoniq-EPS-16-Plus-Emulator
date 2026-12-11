@@ -1,3 +1,4 @@
+#include "state_io.h"
 #include "es5505.h"
 
 namespace {
@@ -214,4 +215,10 @@ void ES5505::dump(FILE *f) const {
         fprintf(f, " v%02d cr=%03x fc=%04x start=%06x end=%06x acc=%06x.%03x lv=%02x rv=%02x k1=%04x k2=%04x\n", n, v.control,
                 v.freq, v.start >> 9, v.end >> 9, v.accum >> 9, v.accum & 511, v.lvol, v.rvol, v.k1, v.k2);
     }
+}
+
+// ------------------------------------------------------------------ save states
+void ES5505::snap(StateIO &s) {
+    s.tag("OTIS");
+    s(m_voice, m_active, m_irqv, m_page, m_sermode, m_ch, ser3_in);
 }

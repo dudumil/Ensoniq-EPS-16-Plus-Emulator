@@ -1,3 +1,4 @@
+#include "state_io.h"
 #include "u8file.h"
 #include "scsi.h"
 #include "hfe_image.h"
@@ -17,7 +18,22 @@
 // ======================================================================= devices
 
 std::unique_ptr<ScsiDevice> ScsiDevice::open(const std::string &path, Type type, int bs, bool ro) {
+    if (RawDisk::is_device_path(path)) {           // a physical drive: always read-only
+        std::string err;
+        auto r = RawDisk::open(path, err);
+        if (!r) return nullptr;
+        std::unique_ptr<ScsiDevice> d(new ScsiDevice);
+        d->path = path;
+        d->type = type;
+        d->readonly = true;
+        d->block_size = bs > 0 ? bs : (type == CD ? 2048 : 512);
+        d->bytes = r->size();
+        d->raw = std::move(r);
+        return d;
+    }
     FILE *f = nullptr;
+    const uint32_t raw_off = scsi_raw_cd_offset(path);
+    if (raw_off) { type = CD; ro = true; }              // (a raw CD image is a CD-ROM, whatever was asked)
     if (!ro) f = u8fopen(path.c_str(), "r+b");
     if (!f) { f = u8fopen(path.c_str(), "rb"); ro = true; }
     if (!f) return nullptr;
@@ -29,7 +45,57 @@ std::unique_ptr<ScsiDevice> ScsiDevice::open(const std::string &path, Type type,
     d->block_size = bs > 0 ? bs : (type == CD ? 2048 : 512);
     fseek64(f, 0, SEEK_END);
     d->bytes = (uint64_t)ftell64(f);
+    if (raw_off) { d->raw_sector = 2352; d->raw_data = raw_off; d->bytes = d->bytes / 2352 * 2048; }
     return d;
+}
+
+uint32_t scsi_raw_cd_offset(const std::string &path) {
+    FILE *f = u8fopen(path.c_str(), "rb");
+    if (!f) return 0;
+    uint8_t h[16] = {};
+    const bool got = fread(h, 1, 16, f) == 16;
+    fseek64(f, 0, SEEK_END);
+    const uint64_t size = (uint64_t)ftell64(f);
+    fclose(f);
+    static const uint8_t sync[12] = { 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0 };
+    if (!got || size < 2352 * 16 || size % 2352 || memcmp(h, sync, 12) != 0) return 0;
+    return h[15] == 2 ? 24 : 16;
+}
+
+ScsiDevice::Type scsi_guess_type(const std::string &path) {
+    if (scsi_raw_cd_offset(path)) return ScsiDevice::CD;
+    std::vector<uint8_t> h;
+    if (scsi_image_head(path, h, 0x8006)) {
+        if (h.size() >= 0x8006 && memcmp(&h[0x8001], "CD001", 5) == 0) return ScsiDevice::CD;
+        if (h.size() >= 1024 && h[512 + 0x26] == 'I' && h[512 + 0x27] == 'D') {    // an Ensoniq drive
+            if ((h[512] & 0x1f) == 5) return ScsiDevice::CD;
+            // block 0: a formatted drive's maker and model; nothing (all zero) on an Ensoniq CD-ROM
+            bool blank = true;
+            for (int i = 0; i < 512; i++) if (h[i]) { blank = false; break; }
+            if (blank) return ScsiDevice::CD;
+        }
+    }
+    std::string ext = std::filesystem::u8path(path).extension().u8string();
+    for (char &c : ext) c = (char)tolower((unsigned char)c);
+    return ext == ".iso" || ext == ".cdr" || ext == ".toast" ? ScsiDevice::CD : ScsiDevice::HD;
+}
+
+bool scsi_image_head(const std::string &path, std::vector<uint8_t> &out, size_t n) {
+    const uint32_t raw = scsi_raw_cd_offset(path);
+    FILE *f = u8fopen(path.c_str(), "rb");
+    if (!f) return false;
+    out.clear();
+    if (!raw) {
+        out.resize(n);
+        out.resize(fread(out.data(), 1, n, f));
+    } else {
+        std::vector<uint8_t> sec(2352);
+        for (uint64_t s = 0; out.size() < n && fread(sec.data(), 1, 2352, f) == 2352; s++)
+            out.insert(out.end(), sec.begin() + raw, sec.begin() + raw + 2048);
+        if (out.size() > n) out.resize(n);
+    }
+    fclose(f);
+    return true;
 }
 
 ScsiDevice::~ScsiDevice() { if (f) fclose(f); }
@@ -46,13 +112,23 @@ bool ScsiDevice::read_blocks(uint64_t lba, uint32_t n, std::vector<uint8_t> &out
     uint64_t off = lba * block_size, len = (uint64_t)n * block_size;
     if (off + len > bytes) return false;
     out.resize((size_t)len);
+    if (raw) return raw->read(off, (size_t)len, out.data());
+    if (raw_sector) {                                   // a raw CD image: the 2048 bytes of user data of each sector
+        for (uint64_t p = 0; p < len; ) {
+            const uint64_t sec = (off + p) / 2048, in = (off + p) % 2048, k = std::min<uint64_t>(2048 - in, len - p);
+            fseek64(f, (int64_t)(sec * raw_sector + raw_data + in), SEEK_SET);
+            if (fread(out.data() + p, 1, (size_t)k, f) != k) return false;
+            p += k;
+        }
+        return true;
+    }
     fseek64(f, (int64_t)off, SEEK_SET);
     return fread(out.data(), 1, (size_t)len, f) == len;
 }
 
 bool ScsiDevice::write_blocks(uint64_t lba, uint32_t n, const uint8_t *data) {
     uint64_t off = lba * block_size, len = (uint64_t)n * block_size;
-    if (off + len > bytes) return false;
+    if (off + len > bytes || !f) return false;
     fseek64(f, (int64_t)off, SEEK_SET);
     bool ok = fwrite(data, 1, (size_t)len, f) == len;
     fflush(f);
@@ -365,7 +441,7 @@ void Wd33c93::select_and_transfer() {
 
 // ======================================================================= image naming
 
-static bool parse_zulu(const std::string &fname, int &id, ScsiDevice::Type &type, int &bs) {
+bool scsi_parse_zulu(const std::string &fname, int &id, ScsiDevice::Type &type, int &bs) {
     std::string n = fname;
     for (auto &ch : n) ch = (char)toupper((unsigned char)ch);
     if (n.size() < 3) return false;
@@ -389,25 +465,33 @@ static bool parse_zulu(const std::string &fname, int &id, ScsiDevice::Type &type
 
 bool Wd33c93::attach(int id, const std::string &path, ScsiDevice::Type type, int bs) {
     if (id < 0 || id > 7) return false;
+    attach_error.clear();
+    if (RawDisk::is_device_path(path)) {           // (the reason, for the message)
+        auto r = RawDisk::open(path, attach_error);
+        if (!r) return false;
+    }
     auto d = ScsiDevice::open(path, type, bs, type == ScsiDevice::CD || force_readonly);
-    if (!d) return false;
+    if (!d) { if (attach_error.empty()) attach_error = "cannot open " + path; return false; }
     dev[id] = std::move(d);
     return true;
 }
 
-std::string Wd33c93::attach_file(const std::string &path, int host_id) {
+std::string Wd33c93::attach_file(const std::string &path, int host_id, int iso_id) {
     namespace fs = std::filesystem;
     int id = 0, bs = 0; ScsiDevice::Type t = ScsiDevice::HD;
-    if (!parse_zulu(fs::u8path(path).filename().u8string(), id, t, bs)) {
+    if (!scsi_parse_zulu(fs::u8path(path).filename().u8string(), id, t, bs)) {
         // any other name: an image bigger than a floppy (e.g. DISK000.iso from a ZIP/SCSI disk)
         // goes on the bus as a hard disk, on the first free ID
         std::error_code ec;
         auto sz = fs::file_size(fs::u8path(path), ec);
         if (ec || sz <= 2 * 1024 * 1024 || hfe::is_hfe_path(path)) return "";   // (an .HFE floppy can be bigger)
         id = -1;
+        std::string ext = fs::u8path(path).extension().u8string();
+        for (char &c : ext) c = (char)tolower((unsigned char)c);
+        if (ext == ".iso" && iso_id >= 0 && iso_id < 8 && iso_id != host_id) id = iso_id;
         for (int i = 0; i < 8 && id < 0; i++) if (i != host_id && !dev[i]) id = i;
         if (id < 0) return "SCSI: no free IDs";
-        t = ScsiDevice::HD;
+        t = scsi_guess_type(path);
     }
     if (id == host_id) return "ID " + std::to_string(id) + " e o proprio ASR-10";
     if (!attach(id, path, t, bs)) return "cannot open " + path;
@@ -432,7 +516,7 @@ std::string Wd33c93::attach_dir(const std::string &dir, int host_id) {
     std::sort(files.begin(), files.end());
     for (auto &p : files) {
         int id = 0, bs = 0; ScsiDevice::Type t = ScsiDevice::HD;
-        if (!parse_zulu(p.filename().u8string(), id, t, bs)) continue;
+        if (!scsi_parse_zulu(p.filename().u8string(), id, t, bs)) continue;
         if (id == host_id) { report += "ID " + std::to_string(id) + " e o proprio ASR-10, ignorado: " + p.u8string() + "\n"; continue; }
         if (dev[id]) { report += "ID " + std::to_string(id) + " ja ocupado, ignorado: " + p.u8string() + "\n"; continue; }
         if (attach(id, p.u8string(), t, bs)) report += "SCSI ID " + std::to_string(id) + ": " + dev[id]->describe() + "\n";
@@ -440,4 +524,10 @@ std::string Wd33c93::attach_dir(const std::string &dir, int host_id) {
     }
     if (ec) report += "cannot read the folder " + dir + "\n";
     return report;
+}
+
+// ------------------------------------------------------------------ save states
+void Wd33c93::snap(StateIO &s) {
+    s.tag("SCSI");
+    s(phase, regs, addr, aux, irqs, buf, pos, xfer_left, target, cdb, cdb_len, irq_state);
 }

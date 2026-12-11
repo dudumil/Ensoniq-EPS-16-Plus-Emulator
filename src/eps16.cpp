@@ -1,4 +1,5 @@
 // Ensoniq EPS-16 Plus machine glue (see eps16.h for the memory map).
+#include "state_io.h"
 #include "u8file.h"
 #include "eps16.h"
 #include <cmath>
@@ -10,6 +11,9 @@
 #define DBG(name) ([]() { static const bool f = getenv(#name) != nullptr; return f; }())
 extern "C" {
 #include "m68k.h"
+unsigned int m68k_state_size(void);
+void m68k_state_save(void *dst);
+void m68k_state_load(const void *src);
 }
 
 Eps16 *g_machine = nullptr;
@@ -59,14 +63,14 @@ Eps16::Eps16() {
     panel.send = [this](uint8_t b) { if (panel.log) fprintf(stderr, "[PANEL->CPU %.4f] %02x\n", total_cycles / cpu_clock, b); duart.rx_byte(1, b); };
     otis.irq_cb = [this](bool s) { irq_otis = s; update_ipl(); };
     otis.read_sample = [this](int bank, uint32_t addr) -> uint16_t {
-        if (!bank) return flash.installed() ? flash.sample(addr) : 0;
+        if (!bank) return !wave0.empty() ? wave0[addr & 0xfffff] : flash.installed() ? flash.sample(addr) : 0;
         if (addr >= wave_words) return 0;
         return wave[addr];
     };
     otis.read_sample_ctx = this;
     otis.read_sample_fn = [](void *ctx, int bank, uint32_t addr) -> uint16_t {   // (the same, without std::function)
         const Eps16 *m = (const Eps16 *)ctx;
-        if (!bank) return m->flash.installed() ? m->flash.sample(addr) : 0;
+        if (!bank) return !m->wave0.empty() ? m->wave0[addr & 0xfffff] : m->flash.installed() ? m->flash.sample(addr) : 0;
         if (addr >= m->wave_words) return 0;
         return m->wave[addr];
     };
@@ -108,6 +112,21 @@ bool Eps16::load_rom(const std::string &even, const std::string &odd) {
     if (ne != no || ne == 0) return false;
     rom.resize(ne * 2);
     for (size_t i = 0; i < ne; i++) { rom[i * 2] = e[i]; rom[i * 2 + 1] = o[i]; }
+    // The two EPROMs given the wrong way round (the high one as the low one - dumps are not named
+    // the same everywhere): the 68000 would fetch its reset vector byte-swapped and never start.
+    // When only the other order gives a valid reset vector, the files are swapped here.
+    auto vector_ok = [](const std::vector<uint8_t> &r) {
+        if (r.size() < 8) return false;
+        const uint32_t ssp = (uint32_t)r[0] << 24 | r[1] << 16 | r[2] << 8 | r[3], pc = (uint32_t)r[4] << 24 | r[5] << 16 | r[6] << 8 | r[7];
+        return !(ssp & 1) && !(pc & 1) && pc < 0x1000000 && pc != 0;
+    };
+    if (!vector_ok(rom)) {
+        std::vector<uint8_t> sw(rom.size());
+        for (size_t i = 0; i < ne; i++) { sw[i * 2] = o[i]; sw[i * 2 + 1] = e[i]; }
+        if (!vector_ok(sw)) { fprintf(stderr, "ROM: %s / %s is not a valid ROM pair\n", even.c_str(), odd.c_str()); rom.clear(); return false; }
+        rom.swap(sw);
+        fprintf(stderr, "ROM: the two files are the wrong way round - used swapped\n");
+    }
     return true;
 }
 
@@ -270,6 +289,10 @@ uint32_t Eps16::read(uint32_t a, int sz) {
     if (a >= 0x400000 && a < 0x800000) {
         if (sz == 4) return (read(a, 2) << 16) | read(a + 2, 2);
         if (a < 0x600000) {
+            if (!wave0.empty()) {              // (the memory mod's RAM)
+                const uint16_t v = wave0[(a & 0x1fffff) >> 1];
+                return sz == 2 ? v : (a & 1) ? (v & 0xff) : (v >> 8);
+            }
             if (!flash.installed()) return sz == 2 ? 0xffff : 0xff;
             return sz == 2 ? flash.read16(a & ~1u) : flash.read8(a);
         }
@@ -293,6 +316,13 @@ void Eps16::write(uint32_t a, uint32_t v, int sz) {
     if (a >= 0x400000 && a < 0x800000) {
         if (sz == 4) { write(a, v >> 16, 2); write(a + 2, v & 0xffff, 2); return; }
         if (a < 0x600000) {                    // the flash chips: UCWE = even byte, LCWE = odd byte
+            if (!wave0.empty()) {              // (the memory mod's RAM: UCWE / LCWE)
+                uint16_t &w = wave0[(a & 0x1fffff) >> 1];
+                if (sz == 2) w = (uint16_t)v;
+                else if (a & 1) w = (w & 0xff00) | (v & 0xff);
+                else w = (uint16_t)((w & 0x00ff) | ((v & 0xff) << 8));
+                return;
+            }
             if (!flash.installed()) return;
             if (sz == 2) { flash.write8(a & ~1u, (uint8_t)(v >> 8)); flash.write8(a | 1, (uint8_t)v); }
             else flash.write8(a, (uint8_t)v);
@@ -317,15 +347,49 @@ void Eps16::feed_input(const float *lr, size_t frames, double rate) {
     while (input.size() > maxs) input.pop_front();
 }
 
-float Eps16::next_input() {
+int16_t Eps16::pcm78() {
     std::lock_guard<std::mutex> g(input_mx);
     double fr = esp_rate;
     if (fr <= 0) return 0;
+    const double fs = input_rate;
+    if (fs != in_flt_rate) {                 // (keeps the filters' state)
+        in_flt_rate = fs;
+        auto keep = [&](adc::Biquad &q, adc::Biquad n) { n.z1 = q.z1; n.z2 = q.z2; q = n; };
+        adc::Biquad q;
+        const double whp = 1.0 / (5e-6 * 100e3);                        // C148 + C149 in series: 5 uF, R156
+        q.analog(0, 1, 0, 0, 1, whp, fs, whp / (2 * M_PI)); keep(in_flt[0], q);
+        const double wpre = 1.0 / (220e3 * 10e-12);
+        q.analog(0, 0, 1, 0, 1.0 / wpre, 1, fs, wpre / (2 * M_PI)); keep(in_flt[1], q);
+        const double wp = 2 * M_PI * 26227.0, w0 = 2 * M_PI * 27428.8, Q = 1.20698;
+        for (int sct = 0; sct < 2; sct++) {
+            q.analog(0, 0, 1, 0, 1.0 / wp, 1, fs, 26227.0); keep(in_flt[2 + sct * 2], q);
+            q.analog(0, 0, 1, 1.0 / (w0 * w0), 1.0 / (Q * w0), 1, fs, 27428.8); keep(in_flt[3 + sct * 2], q);
+        }
+        in_adc.design(0.46, 0.08, 96.0);    // (the band of the computer's input: nothing is lost)
+    }
+    if (!in_sar_made) {
+        // PCM78P: 16 bits, linearity +-0.002 % FSR differential (1.3 LSB), +-0.003 % integral, no
+        // missing codes at 14 bits; the MSB is trimmed on the board ("INPUT DISTORTION ADJUST", POT2)
+        in_sar.make(16, 78, [](int j) { return j < 6 ? 0.03 : 0.12 * std::sqrt(std::ldexp(1.0, j - 6)); }, 0.6, 1.4, true);
+        in_sar_made = true;
+    }
+    float v = 0;
+    in_adc.read(in_pos, &v);                 // the track and hold takes the filtered input now
     in_pos += input_rate / fr;
-    while (in_pos >= 1.0 && !input.empty()) { in_last = input.front(); input.pop_front(); in_pos -= 1.0; }
+    while (in_pos >= 1.0 && !input.empty()) {
+        in_last = input.front(); input.pop_front(); in_pos -= 1.0;
+        float a = std::fabs(in_last); if (a > in_peak) in_peak = a;
+        double y = in_last;
+        for (auto &f : in_flt) y = f.run(y);
+        in_adc.push((float)y);
+    }
     if (in_pos >= 1.0) in_pos = 0;           // starved: hold the last value
-    float a = std::fabs(in_last); if (a > in_peak) in_peak = a;
-    return in_last;
+    // the converter: its noise (SNR 90 dB at full scale), a bipolar zero error (0.1 % of the range;
+    // the data sheet allows +-20 mV of the +-3 V), and the successive approximation itself (it
+    // saturates at the ends of its range)
+    const double noise = 0.7071 * std::pow(10.0, -90.0 / 20.0);
+    const double x = std::clamp((double)v + 0.002 + noise * in_noise.normal(), -1.0, 1.0);
+    return (int16_t)in_sar.convert(x);
 }
 
 void Eps16::otis_frame() {
@@ -352,9 +416,8 @@ void Eps16::otis_frame() {
         if (sampen) {
             esp_rate = otis_clock / (double)(frame_clocks * ((128 + frame_clocks - 1) / frame_clocks));
             // SAMPEN: the 74LS157 puts the PCM78 A/D converter (mono) on the ESP's SER0 input
-            float v = next_input();
-            int iv = (int)(v * 32767.0f); iv = iv > 32767 ? 32767 : iv < -32768 ? -32768 : iv;
-            esp.ser_w(0, (int16_t)iv); esp.ser_w(1, (int16_t)iv);
+            const int16_t iv = pcm78();
+            esp.ser_w(0, iv); esp.ser_w(1, iv);
         }
         esp.run_frame();
         if (DBG(EPS_DBG_SER)) {
@@ -411,4 +474,66 @@ void Eps16::run(int64_t clocks) {
     }
     const uint32_t act = fdc.activity + scsi.activity.load(std::memory_order_relaxed) + flash.activity;
     if (act != disk_act) { disk_act = act; disk_clock = total_cycles; }
+}
+
+void Eps16::watch_patch_select(uint8_t b) {
+    if (b >= 0xf8) return;                                  // realtime bytes keep the running status
+    if (b & 0x80) { ps_status = b; ps_got = 0; return; }
+    if ((ps_status & 0xf0) != 0xb0) return;
+    if (ps_got == 0) { ps_ctl = b; ps_got = 1; return; }
+    ps_got = 0;                                             // (running status: the next pair)
+    if (ps_ctl == 70) { static const uint16_t v[4] = { 0, 770, 500, 1010 };   // none, left, right, both (as the panel)
+        analog[1] = v[((b & 0x40) ? 1 : 0) | ((b & 0x20) ? 2 : 0)]; }
+}
+
+// ------------------------------------------------------------------ save states
+static uint64_t rom_id(const std::vector<uint8_t> &rom) {
+    uint64_t h = 1469598103934665603ull; for (uint8_t b : rom) h = (h ^ b) * 1099511628211ull; return h;
+}
+
+void Eps16::snap(StateIO &s) {
+    s.tag("EPS+");
+    std::vector<uint8_t> cpu(m68k_state_size());
+    if (s.saving) m68k_state_save(cpu.data());
+    s(cpu);
+    if (!s.saving && s.ok && cpu.size() == m68k_state_size()) m68k_state_load(cpu.data());
+    s.part(duart); s.part(fdc); s.part(dmac); s.part(otis); s.part(esp); s.part(panel); s.part(scsi); s.part(flash);
+    s.tag("MEM ");
+    s(ram, wave, wave0);
+    if (!s.saving) { ram_mask = (uint32_t)ram.size() - 1; wave_words = (uint32_t)wave.size(); }
+    s(esp_out_port, op_pins, analog, total_cycles, disk_clock, otis_acc, duart_acc, boot_overlay, irq_duart, irq_dmac, irq_otis);
+    s(ser_clock, ser_next, esp_rate, in_pos, in_last, dskchg, last_steps, ps_status, ps_ctl, ps_got);
+    s.part(dac);
+    s.tag("END ");
+    if (!s.saving)        // (the drives' activity counters are not in the state: a change would count as disk activity)
+        disk_act = fdc.activity + scsi.activity.load(std::memory_order_relaxed) + flash.activity;
+}
+
+std::vector<uint8_t> Eps16::save_state_raw() {
+    StateIO s; s.saving = true;
+    s.out.reserve(ram.size() + wave.size() * 2 + (1 << 20));
+    uint64_t id = rom_id(rom); s(id);
+    std::string disk = fdc.has_disk() ? fdc.path : std::string(); s(disk);
+    snap(s);
+    return std::move(s.out);
+}
+std::vector<uint8_t> Eps16::pack_state(const std::vector<uint8_t> &raw) { return StateIO::pack(raw, "EPS-16 Plus"); }
+std::vector<uint8_t> Eps16::save_state() { return pack_state(save_state_raw()); }
+
+bool Eps16::load_state(const std::vector<uint8_t> &data, std::string *why) {
+    auto fail = [&](const char *w) { if (why) *why = w; return false; };
+    std::vector<uint8_t> raw;
+    if (!StateIO::unpack(data, "EPS-16 Plus", raw)) return fail("not an EPS-16 Plus save state (or a damaged one)");
+    StateIO s; s.saving = false; s.p = raw.data(); s.e = raw.data() + raw.size();
+    uint64_t id = 0; std::string disk; s(id, disk);
+    if (!s.ok) return fail("damaged save state");
+    if (id != rom_id(rom)) return fail("the save state was made with other ROMs");
+    // the floppy: the one of the state goes back in from its file (unless it is in already)
+    bool missing = false;
+    if (!disk.empty() && (!fdc.has_disk() || fdc.path != disk)) missing = !insert_disk(disk);
+    else if (disk.empty() && fdc.has_disk()) eject_disk();
+    snap(s);
+    if (!s.ok) { reset(); return fail("damaged save state (the machine was restarted)"); }
+    if (why) *why = missing ? "the disk " + disk + " was not found: the drive is empty" : std::string();
+    return true;
 }

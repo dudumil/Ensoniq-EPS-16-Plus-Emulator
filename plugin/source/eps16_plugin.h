@@ -36,6 +36,10 @@ public:
 
     // IEditController
     IPlugView *PLUGIN_API createView(FIDString name) SMTG_OVERRIDE;
+    int editor_width = 0;                   // the editor's last size (points), 0 = the default
+    int editor_tab = 0;                     // the editor's page: 0 the panel, 1 floppy disks, 2 SCSI drives
+    // folders chosen in the editor's Floppy / SCSI pages ("" = the stand-alone program's), kept in the project
+    std::string floppy_folder, scsi_folder;
 
     // IMidiMapping
     tresult PLUGIN_API getMidiControllerAssignment(int32 busIndex, int16 channel, CtrlNumber cc,

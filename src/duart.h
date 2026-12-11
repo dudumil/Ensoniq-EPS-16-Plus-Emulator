@@ -6,6 +6,7 @@
 
 class Duart {
 public:
+    void snap(struct StateIO &s);          // save states (state_io.h)
     void reset();
     uint8_t read(int reg);
     void    write(int reg, uint8_t v);

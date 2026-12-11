@@ -25,6 +25,7 @@
 
 class FlashBank {
 public:
+    void snap(struct StateIO &s);          // save states (state_io.h)
     static const uint32_t SIZE = 0x100000;          // bytes
     static const uint32_t CHIP = 0x40000;           // bytes per 28F020
 

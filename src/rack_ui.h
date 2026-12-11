@@ -37,9 +37,15 @@ public:
     float Y(float v) const { return OY + (v - 155) * K; }
 
     bool init(SDL_Renderer *r);
+    // window pixels per logical unit: the legends and the faceplate are then drawn from copies
+    // made at that size (hq_scale.h); call it whenever the window's size changes
+    void set_pixel_scale(float ps);
     bool prescale(VfdRenderer &vfd);                     // off-screen use: see rack_ui.cpp
     ~RackUI();
     void draw(const RackState &s, VfdRenderer &vfd);
+    // colour of the purple rules (follows the display colour)
+    void set_accent(uint32_t c) { accent_ = c; }
+    uint32_t accent() const { return accent_; }
     // the parts that look different in state b than in a (window pixels; see the plug-in editor)
     void changed_regions(const RackState &a, const RackState &b, std::vector<SDL_Rect> &out);
 
@@ -54,6 +60,7 @@ public:
 
 private:
     float K;
+    uint32_t accent_ = 0x6c3a72;
     uint32_t scsi_seen = 0, scsi_seen_t = 0;   // last activity count and when it changed (LED hold)
     uint32_t scsi_wseen = 0, scsi_write_t = 0, scsi_start_t = 0;   // last write count, when it changed, burst start
     bool scsi_seen_init = false, scsi_hit = false;
@@ -64,6 +71,12 @@ private:
     SDL_Rect plate_dst{};
     std::vector<SDL_Texture *> legend_px;
     std::vector<SDL_Rect> legend_dst;
+    std::vector<uint32_t> plate_cpu; int plate_tw = 0, plate_th = 0;   // (set_pixel_scale())
+    float hq_ps = 0;
+    SDL_Texture *plate_hq = nullptr;
+    std::vector<SDL_Texture *> legend_hq;
+    void free_hq();
+    uint32_t legend_colour(int i) const;
 
     struct Btn { int idx; float x, y, w, h; };
     std::vector<Btn> buttons;
