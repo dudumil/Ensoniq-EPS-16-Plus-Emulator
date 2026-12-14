@@ -35,8 +35,11 @@ private:
     void tick();
     void show_tab(int t);
     void layout(int frame_w, int frame_h);
-    static int render_px_for(double w);
-    int want_px = 0;                          // redraw at this resolution once resizing stops
+    double screen_scale() const;              // the screen's pixels per point
+    int render_px_for(double w) const;        // the panel: 2 pixels per screen pixel (1 from 1.5x screens up)
+    int page_px_for(double w) const;          // the Floppy / SCSI pages: 1 pixel per screen pixel
+    int want_px = 0, want_page_px = 0;        // redraw at these resolutions once resizing stops
+    double shown_w = 0, last_scale = 0;
     uint32_t resized_at = 0;
     Plugin *plug;
     RackView *rack = nullptr;

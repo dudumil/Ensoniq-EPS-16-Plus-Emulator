@@ -1671,7 +1671,10 @@ void MidiOutCore :: sendMessage( const unsigned char *message, size_t size )
     return;
   }
 
-  if ( message[0] != 0xF0 && nBytes > 3 ) {
+  // (emulator change: a piece of a SysEx message - data bytes, or ending with F7 - is sent as it is,
+  // so that long SysEx messages go out a little at a time, at the MIDI cable's rate)
+  const bool sysexPiece = message[0] == 0xF0 || message[0] == 0xF7 || message[0] < 0x80;
+  if ( !sysexPiece && nBytes > 3 ) {
     errorString_ = "MidiOutCore::sendMessage: message format problem ... not sysex but > 3 bytes?";
     error( RtMidiError::WARNING, errorString_ );
     return;
@@ -2605,6 +2608,7 @@ void MidiOutAlsa :: sendMessage( const unsigned char *message, size_t size )
     }
 
     if ( ev.type == SND_SEQ_EVENT_NONE ) {
+      if ( message[0] == 0xF0 || message[0] < 0x80 ) return;   // (emulator change: a piece of a SysEx message)
       errorString_ = "MidiOutAlsa::sendMessage: incomplete message!";
       error( RtMidiError::WARNING, errorString_ );
       return;
@@ -3142,7 +3146,9 @@ void MidiOutWinMM :: sendMessage( const unsigned char *message, size_t size )
 
   MMRESULT result;
   WinMidiData *data = static_cast<WinMidiData *> (apiData_);
-  if ( message[0] == 0xF0 ) { // Sysex message
+  // (emulator change: also a piece of a SysEx message - data bytes, or ending with F7 - as a long
+  // message, so that long SysEx messages go out a little at a time, at the MIDI cable's rate)
+  if ( message[0] == 0xF0 || message[0] == 0xF7 || message[0] < 0x80 ) { // Sysex message
 
     // Allocate buffer for sysex data.
     char *buffer = (char *) malloc( nBytes );

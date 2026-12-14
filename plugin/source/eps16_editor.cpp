@@ -301,7 +301,6 @@ public:
     ~PageView() override { drop_renderer(); }
     void set_tab(int t) { tab = t; dirty = true; }
     void set_resolution(int px) {
-        px = std::min(px, 2000);                      // (the software renderer draws the whole page each time)
         const CRect r = getViewSize();
         if (px == pw && rend) return;
         drop_renderer();
@@ -514,11 +513,24 @@ void Editor::layout(int fw, int fh) {
     if (page) page->place(rr);
     if (status) { CRect st(rr.left + 10, rr.bottom - 30, rr.right - 10, rr.bottom - 8); status->setViewSize(st); status->setMouseableArea(st); }
     plug->editor_width = (int)std::lround(w);
+    shown_w = w;
     want_px = render_px_for(w);
+    want_page_px = page_px_for(w);
     resized_at = now_ms();
 }
 
-int Editor::render_px_for(double w) { return std::clamp((int)std::lround(w * 2), W, 5600); }   // 2x pixels: sharp on Retina
+// The bitmaps are shown pixel for pixel on the screen, or the panel's at exactly 2:1 (where the
+// host's scaling of a bitmap by any other ratio, with only 4 pixels to each one, would make small
+// text and fine lines jagged). The pages are drawn whole each time: at most 2000 pixels wide.
+double Editor::screen_scale() const {
+    const double s = frame ? frame->getScaleFactor() : 1.0;
+    return s >= 0.5 && s <= 8 ? s : 1.0;
+}
+int Editor::render_px_for(double w) const {
+    const double s = screen_scale();
+    return std::clamp((int)std::lround(w * s * (s < 1.5 ? 2 : 1)), W, 5600);
+}
+int Editor::page_px_for(double w) const { return std::clamp((int)std::lround(w * screen_scale()), 600, 2000); }
 
 Editor::~Editor() = default;
 
@@ -558,7 +570,7 @@ bool PLUGIN_API Editor::open(void *parent, const PlatformType &type) {
     frame->addView(rack);
     // the Floppy and SCSI pages (in place of the panel), and the tabs that choose
     page = new PageView(CRect(0, bar, fw, height_for(fw)), plug, this);
-    page->set_resolution(render_px_for(fw));
+    page->set_resolution(page_px_for(fw));
     page->on_close = [this]() { show_tab(0); };
     page->setVisible(false);
     frame->addView(page);
@@ -577,7 +589,8 @@ bool PLUGIN_API Editor::open(void *parent, const PlatformType &type) {
     frame->addView(status);
 
     layout(fw, fh);
-    want_px = 0;
+    want_px = want_page_px = 0;
+    last_scale = screen_scale();
     show_tab(plug->editor_tab);
     timer = makeOwned<CVSTGUITimer>([this](CVSTGUITimer *) { tick(); }, 33, true);
     tick();
@@ -603,10 +616,14 @@ void Editor::show_tab(int t) {
 
 void Editor::tick() {
     if (!rack) return;
+    if (screen_scale() != last_scale) {                     // (moved to a screen with another scale)
+        last_scale = screen_scale();
+        if (shown_w > 0) { want_px = render_px_for(shown_w); want_page_px = page_px_for(shown_w); resized_at = 0; }
+    }
     if (want_px && now_ms() - resized_at > 200) {           // (resizing has stopped)
         if (std::abs(want_px - rack->resolution()) > rack->resolution() / 20) rack->set_resolution(want_px);
-        if (page && page->resolution() != std::min(want_px, 2000)) page->set_resolution(want_px);
-        want_px = 0;
+        if (page && want_page_px && page->resolution() != want_page_px) page->set_resolution(want_page_px);
+        want_px = want_page_px = 0;
     }
     if (++settings_ticks >= 60) { settings_ticks = 0; plug->engine().check_settings(); plug->engine().flash_tick(); }   // ~2 s
     EngineSnapshot s = plug->engine().snapshot();

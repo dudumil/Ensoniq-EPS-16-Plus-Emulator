@@ -56,7 +56,9 @@ public:
     bool disk_busy() const {
         // (not while a panel button is held: the OS times its auto-repeat - scrolling through the files
         // with an arrow held - with the machine's clock, which would run too fast)
-        return total_cycles - disk_clock < (uint64_t)cpu_clock && !seq_running() && !panel.any_held();
+        // (nor while MIDI goes out: a SysEx dump and the handshakes with the other end keep real time)
+        return total_cycles - disk_clock < (uint64_t)cpu_clock && total_cycles - midi_clock >= (uint64_t)(cpu_clock / 2)
+            && !seq_running() && !panel.any_held();
     }
     bool seq_running() const {               // PLAY annunciator, or REC / ODUB without STOP
         return panel.ind3[12] != 0 || ((panel.ind3[3] || panel.ind3[14]) && !panel.ind3[11]);
@@ -142,6 +144,7 @@ public:
 private:
     uint64_t total_cycles = 0;
     uint64_t disk_clock = 0;           // last time the floppy / SCSI / FB-2 was used (disk_busy)
+    uint64_t midi_clock = 0;           // last time a byte went out of MIDI Out (disk_busy)
     uint32_t disk_act = 0;
     double otis_acc = 0, duart_acc = 0;
     bool boot_overlay = true;

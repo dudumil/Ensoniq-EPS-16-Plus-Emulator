@@ -12,6 +12,7 @@
 #include "search_dirs.h"
 #include "hfe_image.h"
 #include "settings.h"
+#include "midi_pacer.h"
 #include "safe_start.h"
 #include "floppy_page.h"
 #include "scsi_page.h"
@@ -751,30 +752,9 @@ int main(int argc, char **argv) {
         if (!midi.in_name.empty()) printf("MIDI in: %s\n", midi.in_name.c_str());
         if (!midi.out_name.empty()) printf("MIDI out: %s\n", midi.out_name.c_str());
     }
-    // MIDI out: assemble complete messages from the DUART byte stream
-    std::vector<unsigned char> out_msg; int out_need = 0;
-    m.midi_out = [&](uint8_t b) {
-        if (b >= 0xf8) { std::vector<unsigned char> v{b}; midi.send(v); return; }   // realtime
-        if (out_need == -1) {                       // inside SysEx
-            out_msg.push_back(b);
-            if (b == 0xf7) { midi.send(out_msg); out_msg.clear(); out_need = 0; }
-            return;
-        }
-        if (b & 0x80) {
-            out_msg.assign(1, b);
-            int hi4 = b & 0xf0;
-            if (b == 0xf0) { out_need = -1; return; }
-            out_need = (hi4 == 0xc0 || hi4 == 0xd0 || b == 0xf1 || b == 0xf3) ? 1 : (b == 0xf2 || hi4 < 0xf0) ? 2 : 0;
-        } else {
-            if (out_msg.empty()) return;
-            out_msg.push_back(b);
-        }
-        if ((int)out_msg.size() == out_need + 1) {
-            midi.send(out_msg);
-            uint8_t st = out_msg[0];
-            if (st < 0xf0) out_msg.assign(1, st); else out_msg.clear();   // running status
-        }
-    };
+    // MIDI out: the DUART's bytes go out at the MIDI cable's rate, not in bursts (midi_pacer.h)
+    MidiPacer midi_pacer([&](std::vector<unsigned char> &v) { midi.send(v); });
+    m.midi_out = [&](uint8_t b) { midi_pacer.push(b); };
 
     // ---------------------------------------------------------------- audio devices
     std::map<std::string, std::vector<AudioDevice>> dev_cache;

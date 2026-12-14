@@ -44,7 +44,7 @@ Eps16::Eps16() {
     duart.ip = 0x7f;
     duart.irq = [this](bool s) { irq_duart = s; update_ipl(); };
     duart.tx = [this](int ch, uint8_t b) {
-        if (ch == 0) { if (midi_out) midi_out(b); }
+        if (ch == 0) { midi_clock = total_cycles; if (midi_out) midi_out(b); }
         else {
             if (panel.log) fprintf(stderr, "[PANEL %.4f pc=%06x] %02x %c\n", total_cycles / cpu_clock, last_pc(), b, (b >= 0x20 && b < 0x7f) ? b : '.');
             panel.rx_from_cpu(b);

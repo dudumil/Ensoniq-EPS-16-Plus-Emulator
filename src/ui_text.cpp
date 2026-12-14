@@ -184,11 +184,56 @@ bool UiText::init(SDL_Renderer *r) {
         SDL_UpdateTexture(tex[i], nullptr, px.data(), fc->atlas_w * 4);
         SDL_SetTextureBlendMode(tex[i], SDL_BLENDMODE_BLEND);
         SDL_SetTextureScaleMode(tex[i], SDL_ScaleModeLinear);
+        make_mips(i, px.data());
     }
     return true;
 }
 
-UiText::~UiText() { for (auto *t : tex) if (t) SDL_DestroyTexture(t); }
+// (see ui_text.h: mip)
+void UiText::make_mips(int f, const uint32_t *px) {
+    const UiFace *fc = face((Face)f);
+    const int N = 191, AW = 512;
+    for (int L = 0; L < MIPS; L++) {
+        const int d = 2 << L;                            // this level's texels: d x d of the atlas
+        mip_rect[f][L] = new SDL_Rect[N];
+        // pack: each glyph's size at this level, rows of AW with a gap of one texel
+        int x = 1, y = 1, rowh = 0;
+        for (int i = 0; i < N; i++) {
+            const UiGlyph &g = fc->glyphs[i];
+            const int w = (g.w + d - 1) / d, h = (g.h + d - 1) / d;
+            if (x + w + 1 > AW) { x = 1; y += rowh + 1; rowh = 0; }
+            mip_rect[f][L][i] = SDL_Rect{ x, y, w, h };
+            x += w + 1; rowh = std::max(rowh, h);
+        }
+        const int AH = y + rowh + 1;
+        std::vector<uint32_t> out((size_t)AW * AH, 0x00ffffff);
+        for (int i = 0; i < N; i++) {
+            const UiGlyph &g = fc->glyphs[i];
+            const SDL_Rect &r = mip_rect[f][L][i];
+            for (int yy = 0; yy < r.h; yy++)
+                for (int xx = 0; xx < r.w; xx++) {
+                    unsigned sum = 0;                    // (the box's mean; outside the glyph = 0)
+                    for (int sy = 0; sy < d; sy++)
+                        for (int sx = 0; sx < d; sx++) {
+                            const int gx = xx * d + sx, gy = yy * d + sy;
+                            if (gx < g.w && gy < g.h) sum += px[(size_t)(g.y + gy) * fc->atlas_w + g.x + gx] >> 24;
+                        }
+                    out[(size_t)(r.y + yy) * AW + r.x + xx] = ((sum / (d * d)) << 24) | 0xffffff;
+                }
+        }
+        mip[f][L] = SDL_CreateTexture(R, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, AW, AH);
+        if (!mip[f][L]) continue;
+        SDL_UpdateTexture(mip[f][L], nullptr, out.data(), AW * 4);
+        SDL_SetTextureBlendMode(mip[f][L], SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(mip[f][L], SDL_ScaleModeLinear);
+    }
+}
+
+UiText::~UiText() {
+    for (auto *t : tex) if (t) SDL_DestroyTexture(t);
+    for (int f = 0; f < N_FACES; f++)
+        for (int L = 0; L < MIPS; L++) { if (mip[f][L]) SDL_DestroyTexture(mip[f][L]); delete[] mip_rect[f][L]; }
+}
 
 float UiText::line(Face f) const { return face(f)->line / 2.0f; }
 float UiText::ascent(Face f) const { return face(f)->ascent / 2.0f; }
@@ -206,16 +251,35 @@ float UiText::draw(Face f, const std::string &s, float x, float y, uint32_t rgb,
     const UiFace *fc = face(f);
     float w = width(f, s, spacing);
     if (align == 1) x -= w / 2; else if (align == 2) x -= w;
-    SDL_SetTextureColorMod(tex[f], rgb >> 16, (rgb >> 8) & 255, rgb & 255);
-    SDL_SetTextureAlphaMod(tex[f], alpha);
+    // the level for this size: the atlas is 2x; at most about 1.4 texels to a pixel
+    float sx = 1, sy = 1;
+    SDL_RenderGetScale(R, &sx, &sy);
+    auto level = [&](float k) {                          // -1 = the atlas itself
+        const float t = sx * 0.5f * k;                   // pixels per atlas texel
+        int L = -1; float size = 1;
+        while (L + 1 < MIPS && mip[f][L + 1] && t * size < 0.7f) { L++; size *= 2; }
+        return L;
+    };
+    SDL_Texture *const all[1 + MIPS] = { tex[f], mip[f][0], mip[f][1], mip[f][2] };
+    for (SDL_Texture *t : all)
+        if (t) { SDL_SetTextureColorMod(t, rgb >> 16, (rgb >> 8) & 255, rgb & 255); SDL_SetTextureAlphaMod(t, alpha); }
     float cx = x;
     const float base = y + fc->ascent / 2.0f;          // (small capitals sit on the same baseline)
     for (const Ch &c : shape(s, caps && f < LABEL)) {
         const UiGlyph &g = fc->glyphs[index_of(c.cp)];
         if (c.cp != ' ') {
-            SDL_Rect src{ g.x, g.y, g.w, g.h };
-            SDL_FRect dst{ cx + g.ox / 2.0f * c.k, base + (g.oy - fc->ascent) / 2.0f * c.k, g.w / 2.0f * c.k, g.h / 2.0f * c.k };
-            SDL_RenderCopyF(R, tex[f], &src, &dst);
+            const int L = level(c.k);
+            const int gi = (int)(&g - fc->glyphs);
+            if (L < 0) {
+                SDL_Rect src{ g.x, g.y, g.w, g.h };
+                SDL_FRect dst{ cx + g.ox / 2.0f * c.k, base + (g.oy - fc->ascent) / 2.0f * c.k, g.w / 2.0f * c.k, g.h / 2.0f * c.k };
+                SDL_RenderCopyF(R, tex[f], &src, &dst);
+            } else {
+                const SDL_Rect &src = mip_rect[f][L][gi];
+                const float d = (float)(2 << L) / 2.0f * c.k;
+                SDL_FRect dst{ cx + g.ox / 2.0f * c.k, base + (g.oy - fc->ascent) / 2.0f * c.k, src.w * d, src.h * d };
+                SDL_RenderCopyF(R, mip[f][L], &src, &dst);
+            }
         }
         cx += g.adv / 2.0f * c.k + spacing;
     }

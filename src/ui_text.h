@@ -25,5 +25,12 @@ public:
 private:
     SDL_Renderer *R = nullptr;
     SDL_Texture *tex[N_FACES] = {};
+    // smaller copies of each face's glyphs (halved 1, 2 and 3 times, each glyph on its own with a gap):
+    // text drawn far smaller than its atlas comes from the nearest one, so that it is not aliased
+    // (linear filtering only looks at 4 texels); made once in init()
+    static const int MIPS = 3;
+    SDL_Texture *mip[N_FACES][MIPS] = {};
+    SDL_Rect *mip_rect[N_FACES][MIPS] = {};
+    void make_mips(int f, const uint32_t *px);
     static const UiFace *face(Face f);
 };
