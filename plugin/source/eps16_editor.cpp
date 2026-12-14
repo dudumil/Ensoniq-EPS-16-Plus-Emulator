@@ -335,6 +335,7 @@ public:
         for (auto &b : snap.bus) key += "|" + b;
         const uint32_t t = now_ms();
         if (key != last_key || t - drawn_at > 400) dirty = true;     // (and now and then: the scans, the cards' pictures)
+        if ((tab == 1 && fp.animating()) || (tab == 2 && sp.animating())) dirty = true;   // (gliding to a scroll position)
         if (!dirty) return;
         last_key = key; drawn_at = t; dirty = false;
         render(snap);
@@ -374,7 +375,9 @@ public:
     void onMouseExitEvent(MouseExitEvent &e) override { mx = my = -1; dirty = true; e.consumed = true; }
     void onMouseWheelEvent(MouseWheelEvent &e) override {
         if (e.deltaY == 0) return;
-        const int dy = e.deltaY > 0 ? 1 : -1;
+        // notches; a trackpad's are pixels / 10: about the page's pixels (half a row, ~110 units, a notch)
+        const double n = (e.flags & MouseWheelEvent::PreciseDeltas) ? e.deltaY * 10 / 110 : e.deltaY;
+        const float dy = (float)std::clamp(n, -4.0, 4.0);
         if (tab == 1) fp.wheel(dy); else if (tab == 2) sp.wheel(dy);
         dirty = true; e.consumed = true;
     }

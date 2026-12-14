@@ -62,7 +62,8 @@ public:
               uint32_t accent, int mx, int my);
     // MOUNT: path on id; UNMOUNT: id
     Action click(int x, int y, std::string &path, int &id);
-    void wheel(int dy);
+    void wheel(float dy);                              // (notches: up > 0)
+    bool animating() const { return scroll != scroll_to; }   // (still scrolling: draw again)
     void key(SDL_Keycode k);           // (Escape closes the ID chooser first: see chooser_open())
     bool chooser_open() const { return choose >= 0; }
     void close_chooser() { choose = -1; }
@@ -93,7 +94,9 @@ private:
     std::string bus_now[8];
     int host = 3;
     std::vector<Card> cards;
-    int top_row = 0, cols = 1, rows_visible = 1, n_drives = 0;
+    int cols = 1, rows_visible = 1, n_drives = 0;
+    float scroll = 0, scroll_to = 0, max_scroll = 0;   // (in rows) where the list is, where it is going, its end
+    SDL_Rect clip{};                                   // the list's part of the page
     int hover = -1;
     std::vector<float> lift;
     uint32_t last_ticks = 0;

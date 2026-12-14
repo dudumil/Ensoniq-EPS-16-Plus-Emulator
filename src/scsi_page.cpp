@@ -448,6 +448,15 @@ static void fillr(SDL_Renderer *R, int x, int y, int w, int h, uint32_t c, uint8
 
 static bool inside(const SDL_Rect &r, int x, int y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
 
+namespace {
+// the renderer's clipping, to put back as it was
+struct ClipSave {
+    SDL_Renderer *R; bool on; SDL_Rect r{};
+    explicit ClipSave(SDL_Renderer *R) : R(R), on(SDL_RenderIsClipEnabled(R) == SDL_TRUE) { if (on) SDL_RenderGetClipRect(R, &r); }
+    void restore() const { SDL_RenderSetClipRect(R, on ? &r : nullptr); }
+};
+}
+
 static std::string file_of(const std::string &p) { return p.empty() ? p : fs::u8path(p).filename().u8string(); }
 
 void ScsiPage::draw(SDL_Renderer *Rr, UiText &ui, const SDL_Rect &a, const std::string bus[8], int host_id, uint32_t accent, int mx_, int my_) {
@@ -499,7 +508,7 @@ void ScsiPage::draw(SDL_Renderer *Rr, UiText &ui, const SDL_Rect &a, const std::
     }
 
     // the drives
-    { std::lock_guard<std::mutex> g(mx); if (drawn_generation != generation) { drawn_generation = generation; top_row = 0; choose = -1; } shown = drives; }
+    { std::lock_guard<std::mutex> g(mx); if (drawn_generation != generation) { drawn_generation = generation; scroll = scroll_to = 0; choose = -1; } shown = drives; }
     for (ScsiDrive &d : shown) { auto t = types.find(d.path); scsi_set_type(d, t == types.end() ? -1 : t->second); }
     const std::vector<ScsiDrive> &list = shown;
     n_drives = (int)list.size();
@@ -508,8 +517,8 @@ void ScsiPage::draw(SDL_Renderer *Rr, UiText &ui, const SDL_Rect &a, const std::
     const int gap_x = 26, gap_y = 14;
     cols = std::max(1, (gw + gap_x) / (card_w + gap_x));
     rows_visible = std::max(1, (gh + gap_y) / (card_h + cap_h + gap_y));
-    const int total_rows = (n_drives + cols - 1) / cols;
-    top_row = std::clamp(top_row, 0, std::max(0, total_rows - rows_visible));
+    const int total_rows = (n_drives + cols - 1) / cols, pitch = card_h + cap_h + gap_y;
+    max_scroll = std::max(0.0f, (float)(total_rows * pitch - gap_y - gh) / pitch);
     const int x0 = gx + (gw - (cols * card_w + (cols - 1) * gap_x)) / 2;
     const float ps = hq_pixel_scale(R);
     const int want_w = std::clamp((int)std::lround(card_w * ps * 1.07), 120, SCSI_ART_W);
@@ -529,19 +538,29 @@ void ScsiPage::draw(SDL_Renderer *Rr, UiText &ui, const SDL_Rect &a, const std::
     const float dt = last_ticks ? std::min(0.1f, (now - last_ticks) / 1000.0f) : 0.0f;
     last_ticks = now;
     if ((int)lift.size() != n_drives) lift.assign(n_drives, 0.0f);
+    // the scrolling: glides to where the wheel or the keys sent it, the rows cut at the list's edges
+    scroll_to = std::clamp(scroll_to, 0.0f, max_scroll);
+    scroll += (scroll_to - scroll) * std::min(1.0f, dt * 10);
+    if (std::fabs(scroll_to - scroll) < 0.002f) scroll = scroll_to;
+    const int first = (int)scroll, off = (int)std::lround((scroll - first) * pitch);
+    clip = { a.x, gy - 12, a.w - 24, a.y + a.h - 34 - (gy - 12) };
     cards.clear();
     hover = -1;
-    for (int r = 0; r < rows_visible; r++)
+    for (int r = 0; gy + r * pitch - off < clip.y + clip.h && (first + r) * cols < n_drives; r++)
         for (int c = 0; c < cols; c++) {
-            const int i = (top_row + r) * cols + c;
+            const int i = (first + r) * cols + c;
             if (i >= n_drives) break;
-            SDL_Rect cr{ x0 + c * (card_w + gap_x), gy + r * (card_h + cap_h + gap_y), card_w, card_h };
+            SDL_Rect cr{ x0 + c * (card_w + gap_x), gy + r * pitch - off, card_w, card_h };
             cards.push_back({ cr, i });
-            if (!modal && inside(cr, mx_, my_)) hover = i;
+            if (!modal && inside(cr, mx_, my_) && inside(clip, mx_, my_)) hover = i;
         }
     auto mounted_on = [&](const std::string &p) { for (int i = 0; i < 8; i++) if (!bus[i].empty() && bus[i] == p) return i; return -1; };
     std::vector<Card> order = cards;
     std::stable_sort(order.begin(), order.end(), [&](const Card &p, const Card &q) { return (p.index == hover) < (q.index == hover); });
+    std::vector<SDL_Texture *> pic(order.size());                  // (made before the clipping: they may be drawn in textures)
+    for (size_t k = 0; k < order.size(); k++) pic[k] = picture(ui, list[order[k].index]);
+    const ClipSave saved(R);
+    SDL_RenderSetClipRect(R, &clip);
     for (const Card &cd : order) {
         const ScsiDrive &d = list[cd.index];
         float &l = lift[cd.index];
@@ -562,7 +581,7 @@ void ScsiPage::draw(SDL_Renderer *Rr, UiText &ui, const SDL_Rect &a, const std::
                 fillr(R, cd.r.x + cd.r.w + o - 1, cd.r.y - o, 1, cd.r.h + 2 * o, accent, al);
             }
         }
-        draw_card(picture(ui, d), cd.r, l, tx, ty);
+        draw_card(pic[&cd - order.data()], cd.r, l, tx, ty);
         ui.draw(UiText::SMALL, ui.fit(UiText::SMALL, d.rel, card_w + gap_x - 6.0f), cd.r.x + card_w / 2.0f, cd.r.y + card_h + 6.0f + l * 6,
                 on >= 0 ? accent : (cd.index == hover ? INK : DIM), 0, 1);
         const bool sized = d.kind == ScsiDrive::HDD || d.kind == ScsiDrive::CD || d.kind_name == "REMOVABLE" || d.kind_name == "MO DISK";
@@ -573,6 +592,7 @@ void ScsiPage::draw(SDL_Renderer *Rr, UiText &ui, const SDL_Rect &a, const std::
             ui.draw(UiText::SMALL, "ID " + std::to_string(on), cd.r.x + cd.r.w - tw / 2.0f + 6, cd.r.y - 6.0f, 0x0a0b0c, 0.5f, 1);
         }
     }
+    saved.restore();
     std::string foot;
     if (busy) foot = "Reading the folder...";
     else if (dir.empty()) foot = "";
@@ -580,17 +600,17 @@ void ScsiPage::draw(SDL_Renderer *Rr, UiText &ui, const SDL_Rect &a, const std::
     else {
         char t[200];
         snprintf(t, sizeof t, "%d drive%s.  Click a drive to mount it on a SCSI ID; click an ID above to unmount it.%s", n_drives, n_drives == 1 ? "" : "s",
-                 total_rows > rows_visible ? "  Mouse wheel / Page Up, Page Down: more" : "");
+                 max_scroll > 0 ? "  Mouse wheel / Page Up, Page Down: more" : "");
         foot = t;
     }
     ui.draw(UiText::SMALL, foot, a.x + 30.0f, a.y + a.h - 26.0f, DIM);
     ui.draw(UiText::SMALL, "Real labels and CD covers: <image name>.png / .jpg (or <drive ID>.png) next to the image or in \"labels\"",
             a.x + a.w - 30.0f, a.y + a.h - 26.0f, 0x6a6c70, 0, 2);
-    if (total_rows > rows_visible) {
+    if (max_scroll > 0) {                               // scroll bar
         const int sx = a.x + a.w - 18, sbh = gh;
         fillr(R, sx, gy, 4, sbh, 0x1b1c1e);
-        const int th = std::max(20, sbh * rows_visible / total_rows);
-        const int ty = gy + (sbh - th) * top_row / std::max(1, total_rows - rows_visible);
+        const int th = std::max(20, (int)(sbh * (float)gh / (total_rows * pitch - gap_y)));
+        const int ty = gy + (int)std::lround((sbh - th) * scroll / max_scroll);
         fillr(R, sx, ty, 4, th, DIM);
     }
 
@@ -678,7 +698,7 @@ ScsiPage::Action ScsiPage::click(int x, int y, std::string &path, int &id) {
     for (int i = 0; i < 8; i++)
         if (i != host && !bus_now[i].empty() && inside(slot[i], x, y)) { id = i; return UNMOUNT; }
     for (const Card &c : cards)
-        if (inside(c.r, x, y) && c.index < (int)shown.size()) {
+        if (inside(c.r, x, y) && inside(clip, x, y) && c.index < (int)shown.size()) {
             choose = c.index;
             ch_type = shown[choose].chosen ? (int)shown[choose].type : -1;
             return NONE;
@@ -686,16 +706,18 @@ ScsiPage::Action ScsiPage::click(int x, int y, std::string &path, int &id) {
     return NONE;
 }
 
-void ScsiPage::wheel(int dy) { if (choose < 0) top_row = std::max(0, top_row - dy); }
+void ScsiPage::wheel(float dy) { if (choose < 0) scroll_to = std::clamp(scroll_to - dy * 0.5f, 0.0f, max_scroll); }   // (half a row a notch)
 
 void ScsiPage::key(SDL_Keycode k) {
     if (choose >= 0) {
         if (k == SDLK_ESCAPE) choose = -1;
         return;
     }
-    if (k == SDLK_PAGEDOWN) top_row += rows_visible;
-    else if (k == SDLK_PAGEUP) top_row = std::max(0, top_row - rows_visible);
-    else if (k == SDLK_HOME) top_row = 0;
-    else if (k == SDLK_END) top_row = 1 << 20;
+    if (k == SDLK_PAGEDOWN) scroll_to = std::min(max_scroll, std::floor(scroll_to + 0.01f) + rows_visible);
+    else if (k == SDLK_PAGEUP) scroll_to = std::max(0.0f, std::ceil(scroll_to - 0.01f) - rows_visible);
+    else if (k == SDLK_DOWN) scroll_to = std::min(max_scroll, scroll_to + 0.5f);
+    else if (k == SDLK_UP) scroll_to = std::max(0.0f, scroll_to - 0.5f);
+    else if (k == SDLK_HOME) scroll_to = 0;
+    else if (k == SDLK_END) scroll_to = max_scroll;
     else if (k == SDLK_F5 && !busy && !dir.empty()) rescan();
 }

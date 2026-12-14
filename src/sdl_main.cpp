@@ -49,6 +49,15 @@
 #include "../third_party/RtMidi.h"
 #endif
 
+// the wheel in notches, with the fractions of trackpads and smooth wheels
+static float wheel_y(const SDL_MouseWheelEvent &w) {
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+    return w.preciseY;
+#else
+    return (float)w.y;
+#endif
+}
+
 // ------------------------------------------------------------------ window layout
 // The rack front panel fills the top (see rack_ui.*); below it a strip with pitch/mod wheels
 // and a 61-note keyboard (the rack has none: it is for playing with the mouse or the computer
@@ -1691,7 +1700,7 @@ int main(int argc, char **argv) {
                         case ScsiPage::CLOSE: scsi_open = false; apply_layout(); break;
                         default: break;
                         }
-                    } else if (e.type == SDL_MOUSEWHEEL) spage.wheel(e.wheel.y);
+                    } else if (e.type == SDL_MOUSEWHEEL) spage.wheel(wheel_y(e.wheel));
                     if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP ||
                         e.type == SDL_MOUSEWHEEL || e.type == SDL_MOUSEMOTION || e.type == SDL_TEXTINPUT) continue;
                 }
@@ -1722,7 +1731,7 @@ int main(int argc, char **argv) {
                         case FloppyPage::CLOSE: floppy_open = false; apply_layout(); break;
                         default: break;
                         }
-                    } else if (e.type == SDL_MOUSEWHEEL) fpage.wheel(e.wheel.y);
+                    } else if (e.type == SDL_MOUSEWHEEL) fpage.wheel(wheel_y(e.wheel));
                     if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP ||
                         e.type == SDL_MOUSEWHEEL || e.type == SDL_MOUSEMOTION || e.type == SDL_TEXTINPUT) continue;
                 }

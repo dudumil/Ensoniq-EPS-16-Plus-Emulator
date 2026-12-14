@@ -366,6 +366,15 @@ static void fillr(SDL_Renderer *R, int x, int y, int w, int h, uint32_t c, uint8
 
 static bool inside(const SDL_Rect &r, int x, int y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
 
+namespace {
+// the renderer's clipping, to put back as it was
+struct ClipSave {
+    SDL_Renderer *R; bool on; SDL_Rect r{};
+    explicit ClipSave(SDL_Renderer *R) : R(R), on(SDL_RenderIsClipEnabled(R) == SDL_TRUE) { if (on) SDL_RenderGetClipRect(R, &r); }
+    void restore() const { SDL_RenderSetClipRect(R, on ? &r : nullptr); }
+};
+}
+
 void FloppyPage::draw(SDL_Renderer *Rr, UiText &ui, const SDL_Rect &a, const std::string &in_drive, uint32_t accent, int mx_, int my_) {
     R = Rr; area = a;
     const uint32_t INK = 0xe6e7e9, DIM = 0x9a9ca0;
@@ -403,15 +412,15 @@ void FloppyPage::draw(SDL_Renderer *Rr, UiText &ui, const SDL_Rect &a, const std
 
     // the disks
     std::vector<FloppyDisk> list;
-    { std::lock_guard<std::mutex> g(mx); if (drawn_generation != generation) { drawn_generation = generation; top_row = 0; } list = disks; }
+    { std::lock_guard<std::mutex> g(mx); if (drawn_generation != generation) { drawn_generation = generation; scroll = scroll_to = 0; } list = disks; }
     n_disks = (int)list.size();
     const int gx = a.x + 28, gy = a.y + 78, gw = a.w - 56, gh = a.h - 78 - 36;
     const int card_w = 180, card_h = (int)std::lround(card_w * (double)FLOPPY_H / FLOPPY_W), cap_h = 22;
     const int gap_x = 26, gap_y = 18;
     cols = std::max(1, (gw + gap_x) / (card_w + gap_x));
     rows_visible = std::max(1, (gh + gap_y) / (card_h + cap_h + gap_y));
-    const int total_rows = (n_disks + cols - 1) / cols;
-    top_row = std::clamp(top_row, 0, std::max(0, total_rows - rows_visible));
+    const int total_rows = (n_disks + cols - 1) / cols, pitch = card_h + cap_h + gap_y;
+    max_scroll = std::max(0.0f, (float)(total_rows * pitch - gap_y - gh) / pitch);
     const int x0 = gx + (gw - (cols * card_w + (cols - 1) * gap_x)) / 2;
     // pictures at the window's pixel size (made again if it changes)
     const float ps = hq_pixel_scale(R);
@@ -435,19 +444,29 @@ void FloppyPage::draw(SDL_Renderer *Rr, UiText &ui, const SDL_Rect &a, const std
     const float dt = last_ticks ? std::min(0.1f, (now - last_ticks) / 1000.0f) : 0.0f;
     last_ticks = now;
     if ((int)lift.size() != n_disks) lift.assign(n_disks, 0.0f);
+    // the scrolling: glides to where the wheel or the keys sent it, the rows cut at the list's edges
+    scroll_to = std::clamp(scroll_to, 0.0f, max_scroll);
+    scroll += (scroll_to - scroll) * std::min(1.0f, dt * 10);
+    if (std::fabs(scroll_to - scroll) < 0.002f) scroll = scroll_to;
+    const int first = (int)scroll, off = (int)std::lround((scroll - first) * pitch);
+    clip = { a.x, gy - 12, a.w - 24, a.y + a.h - 34 - (gy - 12) };
     cards.clear();
     hover = -1;
-    for (int r = 0; r < rows_visible; r++)
+    for (int r = 0; gy + r * pitch - off < clip.y + clip.h && (first + r) * cols < n_disks; r++)
         for (int c = 0; c < cols; c++) {
-            const int i = (top_row + r) * cols + c;
+            const int i = (first + r) * cols + c;
             if (i >= n_disks) break;
-            SDL_Rect cr{ x0 + c * (card_w + gap_x), gy + r * (card_h + cap_h + gap_y), card_w, card_h };
+            SDL_Rect cr{ x0 + c * (card_w + gap_x), gy + r * pitch - off, card_w, card_h };
             cards.push_back({ cr, i });
-            if (inside(cr, mx_, my_)) hover = i;
+            if (inside(cr, mx_, my_) && inside(clip, mx_, my_)) hover = i;
         }
     // the hovered disk is drawn last (over its neighbours)
     std::vector<Card> order = cards;
     std::stable_sort(order.begin(), order.end(), [&](const Card &p, const Card &q) { return (p.index == hover) < (q.index == hover); });
+    std::vector<SDL_Texture *> pic(order.size());                  // (made before the clipping: they may be drawn in textures)
+    for (size_t k = 0; k < order.size(); k++) pic[k] = picture(ui, list[order[k].index]);
+    const ClipSave saved(R);
+    SDL_RenderSetClipRect(R, &clip);
     for (const Card &cd : order) {
         const FloppyDisk &d = list[cd.index];
         float &l = lift[cd.index];
@@ -461,7 +480,7 @@ void FloppyPage::draw(SDL_Renderer *Rr, UiText &ui, const SDL_Rect &a, const std
         if (in) {                                         // the disk in the drive: a glow around it
             for (int g = 0; g < 4; g++) fillr(R, cd.r.x - 6 + g, cd.r.y - 6 + g, cd.r.w + 12 - 2 * g, cd.r.h + 12 - 2 * g, accent, (uint8_t)(30 + g * 20));
         }
-        draw_disk(picture(ui, d), cd.r, l, tx, ty);
+        draw_disk(pic[&cd - order.data()], cd.r, l, tx, ty);
         std::string cap = d.file;
         ui.draw(UiText::SMALL, ui.fit(UiText::SMALL, cap, card_w + gap_x - 6.0f), cd.r.x + card_w / 2.0f, cd.r.y + card_h + 7.0f + l * 6,
                 in ? accent : (cd.index == hover ? INK : DIM), 0, 1);
@@ -471,6 +490,7 @@ void FloppyPage::draw(SDL_Renderer *Rr, UiText &ui, const SDL_Rect &a, const std
             ui.draw(UiText::SMALL, "IN DRIVE", cd.r.x + cd.r.w - tw / 2.0f + 6, cd.r.y - 6.0f, 0x0a0b0c, 0.5f, 1);
         }
     }
+    saved.restore();
     // footer
     std::string foot;
     if (busy) foot = "Reading the folder...";
@@ -479,17 +499,17 @@ void FloppyPage::draw(SDL_Renderer *Rr, UiText &ui, const SDL_Rect &a, const std
     else {
         char t[160];
         snprintf(t, sizeof t, "%d disk%s.  Click a disk to put it in the drive.%s", n_disks, n_disks == 1 ? "" : "s",
-                 total_rows > rows_visible ? "  Mouse wheel / Page Up, Page Down: more" : "");
+                 max_scroll > 0 ? "  Mouse wheel / Page Up, Page Down: more" : "");
         foot = t;
     }
     ui.draw(UiText::SMALL, foot, a.x + 30.0f, a.y + a.h - 26.0f, DIM);
     ui.draw(UiText::SMALL, "Pictures of real labels: <image name>.png / .jpg (or <disk ID>.png) next to the image or in a \"labels\" folder",
             a.x + a.w - 30.0f, a.y + a.h - 26.0f, 0x6a6c70, 0, 2);
-    if (total_rows > rows_visible) {                    // scroll bar
+    if (max_scroll > 0) {                               // scroll bar
         const int sx = a.x + a.w - 18, sh = gh;
         fillr(R, sx, gy, 4, sh, 0x1b1c1e);
-        const int th = std::max(20, sh * rows_visible / total_rows);
-        const int ty = gy + (sh - th) * top_row / std::max(1, total_rows - rows_visible);
+        const int th = std::max(20, (int)(sh * (float)gh / (total_rows * pitch - gap_y)));
+        const int ty = gy + (int)std::lround((sh - th) * scroll / max_scroll);
         fillr(R, sx, ty, 4, th, DIM);
     }
 }
@@ -500,19 +520,21 @@ FloppyPage::Action FloppyPage::click(int x, int y, std::string &path) {
     if (inside(btn_eject, x, y)) return EJECT;
     if (inside(btn_rescan, x, y)) { if (!busy && !dir.empty()) rescan(); return RESCAN; }
     for (const Card &c : cards)
-        if (inside(c.r, x, y)) {
+        if (inside(c.r, x, y) && inside(clip, x, y)) {
             std::lock_guard<std::mutex> g(mx);
             if (c.index < (int)disks.size()) { path = disks[c.index].path; return INSERT; }
         }
     return NONE;
 }
 
-void FloppyPage::wheel(int dy) { top_row = std::max(0, top_row - dy); }
+void FloppyPage::wheel(float dy) { scroll_to = std::clamp(scroll_to - dy * 0.5f, 0.0f, max_scroll); }   // (half a row a notch)
 
 void FloppyPage::key(SDL_Keycode k) {
-    if (k == SDLK_PAGEDOWN) top_row += rows_visible;
-    else if (k == SDLK_PAGEUP) top_row = std::max(0, top_row - rows_visible);
-    else if (k == SDLK_HOME) top_row = 0;
-    else if (k == SDLK_END) top_row = 1 << 20;            // (clamped when drawn)
+    if (k == SDLK_PAGEDOWN) scroll_to = std::min(max_scroll, std::floor(scroll_to + 0.01f) + rows_visible);
+    else if (k == SDLK_PAGEUP) scroll_to = std::max(0.0f, std::ceil(scroll_to - 0.01f) - rows_visible);
+    else if (k == SDLK_DOWN) scroll_to = std::min(max_scroll, scroll_to + 0.5f);
+    else if (k == SDLK_UP) scroll_to = std::max(0.0f, scroll_to - 0.5f);
+    else if (k == SDLK_HOME) scroll_to = 0;
+    else if (k == SDLK_END) scroll_to = max_scroll;
     else if (k == SDLK_F5 && !busy && !dir.empty()) rescan();
 }

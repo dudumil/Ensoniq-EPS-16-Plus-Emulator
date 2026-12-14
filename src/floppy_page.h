@@ -44,7 +44,8 @@ public:
     // the page fills x, y, w, h (window units); `in_drive` = the image in the drive ("" = none)
     void draw(SDL_Renderer *R, UiText &ui, const SDL_Rect &area, const std::string &in_drive, uint32_t accent, int mx, int my);
     Action click(int x, int y, std::string &path);     // path: the disk to insert (INSERT)
-    void wheel(int dy);
+    void wheel(float dy);                              // (notches: up > 0)
+    bool animating() const { return scroll != scroll_to; }   // (still scrolling: draw again)
     void key(SDL_Keycode k);
     void release_textures();                           // (renderer about to go away)
 private:
@@ -63,7 +64,9 @@ private:
     // layout
     SDL_Rect area{ 0, 0, 0, 0 }, btn_folder{}, btn_eject{}, btn_close{}, btn_rescan{};
     std::vector<Card> cards;
-    int top_row = 0, cols = 1, rows_visible = 1, n_disks = 0;
+    int cols = 1, rows_visible = 1, n_disks = 0;
+    float scroll = 0, scroll_to = 0, max_scroll = 0;   // (in rows) where the list is, where it is going, its end
+    SDL_Rect clip{};                                   // the list's part of the page
     int hover = -1;
     std::vector<float> lift;                           // hover animation, per disk
     uint32_t last_ticks = 0;
