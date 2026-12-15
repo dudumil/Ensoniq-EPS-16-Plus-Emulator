@@ -21,7 +21,7 @@ for both and as an **Audio Unit** for Logic Pro and GarageBand, with installers 
   carries on exactly where it was, without booting or loading again. Their editor has the Floppy
   Disks and SCSI Drives pages too.
 - **Display colours** (View › Colour): besides the original, red, yellow, green, blue, pink, white,
-  orange or purple, and a **purple LCD** (View › Screen); the panel's purple rules follow the colour.
+  orange or purple; the panel's purple rules follow the colour.
 - The **FB-2 Flash Bank** is always fitted.
 - **Export Samples to WAV** (File menu), with root key, loops and key ranges.
 - The sampling input goes through a model of the EPS-16 Plus's **PCM78** A/D converter and input filter.
@@ -46,7 +46,7 @@ for both and as an **Audio Unit** for Logic Pro and GarageBand, with installers 
 - **Fast loading and saving** (optional), with the sequencer always at real speed.
 - Patch Select buttons, Volume and Data Entry sliders, the full rack front panel, an on-screen
   keyboard and computer keyboard shortcuts for every button.
-- The original **VFD** or a **purple LCD** (View › Screen), in the original colour or others (View › Colour).
+- The VFD display in its original colour or others (View › Colour).
 - **Save states** and the **Floppy Disks / SCSI Drives** pages, in the app and in the plug-ins.
 
 ## Download
