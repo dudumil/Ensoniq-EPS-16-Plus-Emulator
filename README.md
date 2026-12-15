@@ -1,5 +1,7 @@
 # Ensoniq EPS-16 Plus Emulator
 
+I started a [Patreon](https://www.patreon.com/cw/dudumil), in case you want to support me since at the moment I have no sources of income.
+
 ![The emulator starting up: ENSONIQ EPS-16 PLUS on the display](docs/screenshot.png)
 
 A hardware-level emulator of the **Ensoniq EPS-16 Plus** (rack) sampler. It runs the original ROM and
