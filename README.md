@@ -10,6 +10,24 @@ faked, so it behaves like the real instrument.
 Available as an app for **Windows** and **macOS** (Apple Silicon and Intel), as a **VST3 instrument plug-in**
 for both and as an **Audio Unit** for Logic Pro and GarageBand, with installers or as portable packages.
 
+## New in 2.0
+
+- **Floppy Disks** and **SCSI Drives** pages (Floppy › Disk Library, Ctrl+D; SCSI › Drive Library,
+  Ctrl+Shift+D): the images of a folder shown as disks with EPS-16 Plus style labels, hard disks and
+  CD-ROMs, or your own pictures of the real labels and CD covers. Click one to put it in the drive or
+  mount it. CD images (`.iso`, raw `.bin`) mount as CD-ROMs.
+- **Save states:** 8 slots in the app (States menu; Ctrl+Shift+1…8 saves, Ctrl+1…8 loads).
+- **The plug-ins (VST3 and Audio Unit) keep the whole machine in the project:** reopening a project
+  carries on exactly where it was, without booting or loading again. Their editor has the Floppy
+  Disks and SCSI Drives pages too.
+- **Display colours** (View › Colour): besides the original, red, yellow, green, blue, pink, white,
+  orange or purple, and a **purple LCD** (View › Screen); the panel's purple rules follow the colour.
+- The **FB-2 Flash Bank** is always fitted.
+- **Export Samples to WAV** (File menu), with root key, loops and key ranges.
+- The sampling input goes through a model of the EPS-16 Plus's **PCM78** A/D converter and input filter.
+- **MIDI Out** at the MIDI cable's real rate (SysEx dumps were sent too fast for some receivers).
+- The ROM files are accepted in either order, also by the installers.
+
 ## What works
 
 - Boot from the OS floppy (tested with OS 1.30), loading and saving instruments, banks and sequences.
@@ -23,11 +41,13 @@ for both and as an **Audio Unit** for Logic Pro and GarageBand, with installers 
 - Import of **Ensoniq Mirage** sounds from Mirage disk images (440 KB `.img`): Command › System/MIDI ›
   LOAD MIRAGE-DSK SOUND.
 - OEX-6 Output Expander outputs (AUX 1, BUS 2, BUS 3) on separate outputs of your audio interface.
-- **TDA1541A** D/A converters modelled with the main board's analog section (or a perfect converter).
+- **PCM78** A/D and **TDA1541A** D/A converters modelled, with the main board's analog sections.
 - Floppy images: raw `.img`, Giebler `.ede` / `.eda` and HxC / Gotek `.hfe`.
 - **Fast loading and saving** (optional), with the sequencer always at real speed.
 - Patch Select buttons, Volume and Data Entry sliders, the full rack front panel, an on-screen
   keyboard and computer keyboard shortcuts for every button.
+- The original **VFD** or a **purple LCD** (View › Screen), in the original colour or others (View › Colour).
+- **Save states** and the **Floppy Disks / SCSI Drives** pages, in the app and in the plug-ins.
 
 ## Download
 
@@ -105,7 +125,7 @@ The ROM and the operating system belong to Ensoniq/E-mu and are **not included**
   (open that page once so that the name is known; otherwise the file gets a generic name).
   Ctrl+W again cancels or stops.
 - **Power:** hold the Power button for about 1 s to restart the machine (or File › Reset).
-- **Boot from SCSI:** Options › SCSI drives › *Boot from* › "No floppy: SCSI drive or Flash Bank" starts the
+- **Boot from SCSI:** Settings › *Boot from* › "No floppy: SCSI drive or Flash Bank" starts the
   machine with an empty floppy drive, booting from a SCSI drive that has the OS on it (command line:
   `--boot scsi` / `--boot floppy`, this run only). The OS disk image is only ever taken from the `roms`
   folder next to the program: nothing is fetched from `%APPDATA%`, so deleting it there removes it.
@@ -115,10 +135,10 @@ The ROM and the operating system belong to Ensoniq/E-mu and are **not included**
 - **Up + Down together** jumps to the middle of the value's range (0 for -99..+99, 50 for 0..99), as
   on the real unit: right-click an arrow, or press both arrow keys.
 - **MIDI:** the supplied OS disk is set to MIDI MULTI (instruments 1-8 on channels 9-16); by default
-  MIDI In is sent to the "Keyboard channel" (9) set in the options.
-- **Options** (View › Options, Ctrl+O): audio driver (Windows: WASAPI, DirectSound, ASIO...; macOS: Core Audio), outputs, sample
+  MIDI In is sent to the "Keyboard channel" (9) set in Settings.
+- **Settings** (Settings menu, Ctrl+O): audio driver (Windows: WASAPI, DirectSound, ASIO...; macOS: Core Audio), outputs, sample
   rate, buffer, OEX-6 outputs, sampler input, MIDI ports and channel, and
-  the SCSI drives folder. Settings are kept in `%APPDATA%\Ensoniq\EPS16emu\eps16.cfg` (macOS: `~/Library/Application Support/Ensoniq/EPS16emu/eps16.cfg`).
+  the SCSI drives, disk and picture folders. Settings are kept in `%APPDATA%\Ensoniq\EPS16emu\eps16.cfg` (macOS: `~/Library/Application Support/Ensoniq/EPS16emu/eps16.cfg`).
 
 **Computer keyboard** (it does not play notes: use a MIDI keyboard or the on-screen keyboard):
 
@@ -141,10 +161,10 @@ The ROM and the operating system belong to Ensoniq/E-mu and are **not included**
 
 Put disk images named like on a ZuluSCSI in a folder: `HD0.img` is a hard disk on SCSI ID 0,
 `CD5.iso` a CD-ROM on ID 5, and so on. By default the emulator uses a `scsi` folder next to it;
-choose another one in Options › SCSI drives.
+choose another one with SCSI › Choose Drives Folder.
 
-**New formatted drives:** in Options › SCSI drives pick a size (50 MB to 2 GB) and click
-**Create HDn.img**. The image is created on the first free SCSI ID, already formatted as the EPS's
+**New formatted drives:** SCSI › Create Formatted Drive, then pick a size (50 MB to 2 GB). The image
+is created on the first free SCSI ID, already formatted as the EPS's
 FORMAT SCSI DRIVE does it, so it is ready to use. Reset the EPS so that the OS sees new drives.
 
 ## Fast loading and saving
@@ -153,15 +173,14 @@ While a file is loaded or saved (floppy, SCSI or writing to the FB-2) the emulat
 as fast as the computer allows instead of at its real speed, so loads, saves, formatting and booting
 take a fraction of the time (booting: ~1.5 s instead of ~7 s). The sound is muted meanwhile (it fades
 out and back in). It stays at real speed while the sequencer plays or records, so songs keep their
-timing. Options › Hardware › **Loading / saving**: *Fast* (default) or *Real speed*. The VST3 plug-in
+timing. Settings › **Loading / saving**: *Fast* (default) or *Real speed*. The VST3 plug-in
 follows the app's choice; in a host it runs ahead with up to ~40% of each audio block's time, so the
 speed-up there is smaller.
 
 ## FB-2 Flash Bank
 
 The FB-2 was Ensoniq's flash memory board for the EPS-16 Plus: four Intel 28F020 chips (1 MB) on the
-sound memory expansion connector. Turn it on in Options › Hardware › *FB-2 Flash Bank*; the EPS
-restarts with the board fitted. Its contents are kept in `flashbank/fb2.bin`, a folder next to the
+sound memory expansion connector. The emulated EPS always has it fitted. Its contents are kept in `flashbank/fb2.bin`, a folder next to the
 program (next to its `roms` folder; on macOS next to the .app). The VST3 plug-in uses the same file.
 If that folder cannot be written (e.g. the program is under Program Files) the file goes in the
 per-user folder, with `eps16.cfg`.
@@ -178,17 +197,16 @@ It works as on the real unit, because the OS (boot ROM) itself drives the flash 
   bank or a sequence gets DISK TYPE ERROR, as on the real board.
 - **Load:** instant. The instruments are played straight from the flash, nothing is copied into the
   sound memory (they cannot be edited: CANT EDIT FLASH SOUND).
-- **Boot:** with the OS in the flash and no floppy in the drive (Options › SCSI drives › *Boot from* ›
+- **Boot:** with the OS in the flash and no floppy in the drive (Settings › *Boot from* ›
   "No floppy"), the EPS starts from the flash in about a second after the floppy check.
 
-## D/A converters
+## A/D and D/A converters
 
-The outputs go through a model of the EPS-16 Plus's Philips TDA1541A converters (16-bit words with
+Sampling goes through a model of the EPS-16 Plus's Burr-Brown **PCM78** A/D converter, with the main
+board's input filter in front of it. The outputs go through a model of the EPS-16 Plus's Philips TDA1541A converters (16-bit words with
 each chip's small bit-weight errors, no oversampling filter so each sample is held for a whole period)
 and of the main board's analog section after them (I/V converter, low-pass filter, coupling
 capacitor; the OEX-6 has the same circuit), then are resampled to the computer's rate.
-Options › Hardware › **D/A converters**: *TDA1541A (as the EPS-16 Plus)* (default) or *Ideal (perfect
-converter)*, which only resamples.
 
 ## VST3 plug-in and Audio Unit
 
@@ -206,12 +224,12 @@ converter)*, which only resamples.
 
 - Outputs: Main plus AUX 1, BUS 2 and BUS 3 (enable them in the host to get them separately); a
   stereo input for sampling; MIDI In and MIDI Out.
-- The editor is just the panel: click the drive slot to choose a disk image (`.img`, `.ede`, `.eda`, `.hfe`) or
-  instrument files, or drag them onto the panel (where the host passes drops on to plug-ins), use the drive's eject
-  button and the Power button, as in the app.
+- The editor has tabs at the top: **Panel**, **Floppy disks** and **SCSI drives**. On the panel, click
+  the drive slot to choose a disk image (`.img`, `.ede`, `.eda`, `.hfe`) or instrument files, or drag
+  them onto it (where the host passes drops on to plug-ins); on the other two, click a disk or a drive.
 - The plug-in has no settings of its own: change them in the app and the plug-in follows.
-- The project stores the volume and the disks in use; on reopening the EPS boots again with them
-  (RAM contents are not saved: load your sounds, as on the real unit).
+- **Each project keeps its own machine:** the whole machine (memory, disks, FB-2, settings) is saved
+  with the project, and on reopening it carries on exactly where it was.
 
 ## Building
 
