@@ -1,6 +1,6 @@
-# Ensoniq EPS-16 Plus Emulator
-
 I started a [Patreon](https://www.patreon.com/cw/dudumil), in case you want to support me since at the moment I have no sources of income.
+
+# Ensoniq EPS-16 Plus Emulator
 
 ![The emulator starting up: ENSONIQ EPS-16 PLUS on the display](docs/screenshot.png)
 
