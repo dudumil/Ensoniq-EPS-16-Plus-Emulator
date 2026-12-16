@@ -1961,7 +1961,12 @@ int main(int argc, char **argv) {
                         if (kc == SDLK_o) want_options = true;
                         if (kc == SDLK_d) { if (e.key.keysym.mod & KMOD_SHIFT) want_scsi_lib = true; else want_floppy = true; }   // the Floppy page / SCSI > Drive Library
                         if (kc == SDLK_x && (e.key.keysym.mod & KMOD_SHIFT)) want_oex = true;   // the OEX page
-                        if (kc == SDLK_w) want_record = true;
+                        if (kc == SDLK_w) { if (e.key.keysym.mod & KMOD_SHIFT) want_export = true; else want_record = true; }   // (Ctrl+Shift+W: Export Samples to WAV)
+                        if (kc == SDLK_c && (e.key.keysym.mod & KMOD_SHIFT)) {   // Ctrl+Shift+C: the next display colour (as View > Colour)
+                            cfg.colour = (cfg.colour + 1) % N_DISPLAY_COLOURS; edit.colour = cfg.colour; cfg.save();
+                            apply_colour(); nmenu.set_display(false, cfg.colour);
+                            status = std::string("Display colour: ") + display_colour(cfg.colour).name; status_t = SDL_GetTicks();
+                        }
                         if (kc == SDLK_e) { save_disk(); m.eject_disk(); status = "Disk ejected"; status_t = SDL_GetTicks(); }   // (Ctrl+Shift+E)
                         if (kc == SDLK_s) save_disk();
                         if (kc == SDLK_f) { m.fx_enabled = !m.fx_enabled; status = m.fx_enabled ? "Effects on" : "Effects off (dry sound)"; status_t = SDL_GetTicks(); }

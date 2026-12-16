@@ -12,4 +12,5 @@ title=$(head -1 "$1" | sed "s/%PRODUCT%/$PRODUCT/g; s/%VERSION%/$VERSION/g")
 line=$(printf '%s' "$title" | sed 's/./=/g')
 sed -e "s|%PRODUCT%|$PRODUCT|g; s|%VERSION%|$VERSION|g; s|%MACHINE%|$MACHINE|g; s|%SHORT%|$SHORT|g" \
     -e "s|%ZIPBASE%|$ZIPBASE|g; s|%REPO_URL%|$REPO_URL|g; s|%ROM_LO%|$lo; a .bin file|g; s|%ROM_HI%|$hi; a .bin file|g" \
+    -e "s|%EXE%|$EXE|g; s|%OS%|$OS_LABEL|g; s|%CFGDIR%|$CFGDIR|g" \
     -e "s|%LINE%|$line|g" "$1" > "$2"

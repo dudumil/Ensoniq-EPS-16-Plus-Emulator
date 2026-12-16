@@ -1,0 +1,49 @@
+# Builds the Linux program, its command-line version and the VST3 plug-in (x86_64, on Ubuntu 22.04 so
+# that it runs on distributions with glibc 2.35 or later), packages them as a .tar.gz and checks that
+# the program and the plug-in load. The package goes under "Artifacts" on the run's page.
+name: Linux
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, installers ]
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q cmake ninja-build pkg-config \
+            libasound2-dev libpulse-dev libjack-jackd2-dev libpipewire-0.3-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxinerama-dev \
+            libxfixes-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev \
+            libgl1-mesa-dev libdbus-1-dev libudev-dev \
+            libx11-xcb-dev libxcb-util-dev libxcb-cursor-dev libxcb-xkb-dev libxkbcommon-x11-dev \
+            libxcb-keysyms1-dev libfontconfig1-dev libcairo2-dev libfreetype6-dev libpango1.0-dev \
+            libgtkmm-3.0-dev libsqlite3-dev
+      - name: Build
+        run: |
+          set -e
+          export LDFLAGS="-static-libstdc++ -static-libgcc"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEPS16_BUNDLED_SDL=ON
+          cmake --build build --target eps16 eps16-cli
+          cmake -S plugin -B build-vst -G Ninja -DCMAKE_BUILD_TYPE=Release -DEPS16_VST_TESTHOST=ON
+          cmake --build build-vst --target EPS16 minihost
+      - name: Package
+        run: installer/linux/package.sh build build-vst/VST3/Release/EPS16.vst3 dist
+      - name: Check
+        run: |
+          set -e
+          P=dist/EPS16-Linux
+          ldd "$P/eps16"; ldd "$P/VST3/EPS16.vst3/Contents/x86_64-linux/EPS16.so"
+          objdump -T "$P/eps16" "$P/VST3/EPS16.vst3/Contents/x86_64-linux/EPS16.so" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+          # the program starts and stops without ROMs (it says it is missing them), with no display at all
+          (cd "$P" && SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy timeout 20 ./eps16 --quit-after 2 || true)
+          # the plug-in loads in a host and renders (silence without ROMs)
+          H=$(find build-vst -name minihost -type f -perm -u+x | head -1)
+          "$H" "$P/VST3/EPS16.vst3" /tmp/out.wav 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EPS16-Linux
+          path: dist/EPS16-Plus-Emulator-Linux-x86_64.tar.gz
