@@ -792,7 +792,7 @@ int main(int argc, char **argv) {
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "1");
 #endif
     SDL_Window *win = SDL_CreateWindow("Ensoniq EPS-16 Plus", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                       (int)(W * scale), (int)(H * scale), SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+                                       (int)(W * scale), (int)((H + NativeMenu::BAR_H) * scale), SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
 #ifndef _WIN32
     if (SDL_Surface *ic = SDL_CreateRGBSurfaceWithFormatFrom((void *)APP_ICON64, 64, 64, 32, 64 * 4, SDL_PIXELFORMAT_ABGR8888)) {
         SDL_SetWindowIcon(win, ic); SDL_FreeSurface(ic);
@@ -800,7 +800,7 @@ int main(int argc, char **argv) {
 #endif
     R = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!R) R = SDL_CreateRenderer(win, -1, 0);
-    SDL_RenderSetLogicalSize(R, W, H);
+    SDL_RenderSetLogicalSize(R, W, H + NativeMenu::BAR_H);
     VfdRenderer vfd;
     if (!vfd.init(R)) { fprintf(stderr, "VFD textures: %s\n", SDL_GetError()); return 1; }
     RackUI rack((float)W);
@@ -1439,11 +1439,11 @@ int main(int argc, char **argv) {
         if (nh == H_cur) return;
         int ww, wh; SDL_GetWindowSize(win, &ww, &wh);
         bool resizable = !(SDL_GetWindowFlags(win) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP));
-        float sc = (float)wh / H_cur;
+        float sc = (float)wh / (H_cur + NativeMenu::BAR_H);
         H_cur = nh; status_y = full ? STATUS_Y : STRIP_Y;
-        SDL_RenderSetLogicalSize(R, W, H_cur);
+        SDL_RenderSetLogicalSize(R, W, H_cur + NativeMenu::BAR_H);
         nmenu.set_aspect(W, H_cur);
-        if (resizable) SDL_SetWindowSize(win, ww, (int)(H_cur * sc + 0.5f));
+        if (resizable) SDL_SetWindowSize(win, ww, (int)((H_cur + NativeMenu::BAR_H) * sc + 0.5f));
     };
     nmenu.init(win, show_kb);
     nmenu.set_display(false, cfg.colour);
@@ -1633,7 +1633,8 @@ int main(int argc, char **argv) {
             {
                 SDL_Event ev;
                 while (SDL_PollEvent(&ev)) {
-                    const NativeMenu::Cmd mc = nmenu.command(ev);
+                    NativeMenu::Cmd mc = nmenu.command(ev);
+                    if (nmenu.bar_event(ev, mc) && !mc) { had_events = true; continue; }     // (Linux: the menu in the window)
                     if (ev.type == SDL_SYSWMEVENT && !mc) continue;      // other Windows messages: not used
                     evs.push_back(ev); cmds.push_back(mc); had_events = true;
                 }
@@ -1875,7 +1876,7 @@ int main(int argc, char **argv) {
                 case SDL_WINDOWEVENT:   // no native aspect lock here: correct the height after a resize
                     if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED
                         && !(SDL_GetWindowFlags(win) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP))) {
-                        int ww = e.window.data1, wh = e.window.data2, want = (int)((float)ww * H_cur / W + 0.5f);
+                        int ww = e.window.data1, wh = e.window.data2, want = (int)((float)ww * (H_cur + NativeMenu::BAR_H) / W + 0.5f);
                         if (std::abs(want - wh) > 2) SDL_SetWindowSize(win, ww, want);
                     }
                     break;
@@ -2177,6 +2178,11 @@ int main(int argc, char **argv) {
         // bars beside the panel would otherwise show old frames
         SDL_SetRenderDrawColor(R, 0x0c, 0x0d, 0x0e, 255);
         SDL_RenderClear(R);
+        if (NativeMenu::BAR_H) {               // the panel goes under the menu bar
+            SDL_Rect vp; SDL_RenderGetViewport(R, &vp);
+            vp.y += NativeMenu::BAR_H; vp.h = H_cur;
+            SDL_RenderSetViewport(R, &vp);
+        }
         fill(0, 0, W, H_cur, 0x0c0d0e);
         {
             bool held_any[64] = {};
@@ -2721,6 +2727,10 @@ int main(int argc, char **argv) {
         if (floppy_open) {
             fpage.draw(R, ui, SDL_Rect{ 24, 16, W - 48, H_cur - 32 }, has_disk ? disk_path : std::string(), display_colour(cfg.colour).accent, mouse_x, mouse_y);
         }
+        if (NativeMenu::BAR_H) {
+            SDL_RenderSetLogicalSize(R, W, H_cur + NativeMenu::BAR_H);      // (the whole window again)
+            nmenu.bar_draw(R, ui, W, H_cur);
+        }
         if (shot_at == -2) {
             int ow, oh; SDL_GetRendererOutputSize(R, &ow, &oh);      // (the window's real pixels)
             SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormat(0, ow, oh, 32, SDL_PIXELFORMAT_ARGB8888);
@@ -2728,7 +2738,7 @@ int main(int argc, char **argv) {
             SDL_Rect all{ 0, 0, ow, oh };
             if (SDL_RenderReadPixels(R, &all, SDL_PIXELFORMAT_ARGB8888, sf->pixels, sf->pitch) == 0)
                 SDL_SaveBMP(sf, shot_path.c_str());
-            SDL_RenderSetLogicalSize(R, W, H_cur);
+            SDL_RenderSetLogicalSize(R, W, H_cur + NativeMenu::BAR_H);
             SDL_FreeSurface(sf);
             shot_at = -1;
         }

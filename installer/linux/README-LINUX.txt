@@ -23,7 +23,9 @@ through X11 or Wayland. Nothing else to install.
    ~/.vst3 (a link to the one in this folder), for you only, no root needed.
    ./install.sh --remove takes them away again.
 
-KEYS (there is no menu bar on Linux: everything the menus do has a key)
+MENUS AND KEYS
+   The menu bar at the top of the window has File, View, Settings, OEX, Floppy, SCSI and States
+   (also Alt+F, Alt+V...). The same with keys:
    Ctrl+O / F10      Settings (audio, MIDI, input, folders, SCSI drives, loading speed)
    Ctrl+Shift+X      the OEX (Output Expander) page
    Ctrl+D            the Floppy Disks page (your disk images; click one to put it in the drive)
@@ -34,7 +36,7 @@ KEYS (there is no menu bar on Linux: everything the menus do has a key)
    Ctrl+S            save the disk's changes; Ctrl+Shift+E ejects the disk
    Ctrl+R            reset; F9 shows or hides the on-screen keyboard
    Drag disk images (.img and others) or instrument files onto the window to load them.
-   Folder choosers use zenity or kdialog when one of them is installed.
+   File and folder choosers use zenity or kdialog: install one of them if they do not open.
 
 VST3 PLUG-IN
    VST3/%SHORT%.vst3, for hosts such as REAPER, Bitwig Studio or Ardour (./install.sh puts it in

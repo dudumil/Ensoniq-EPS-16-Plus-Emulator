@@ -1,9 +1,11 @@
 // Native menu bar of the window: File (open / eject / save disk, reset, exit), View
 // (keyboard strip, options), and States (save states, 8 slots). Windows: a Win32 menu on the SDL window; macOS: items in the
-// application menu bar; elsewhere nothing (the keyboard shortcuts still work).
+// application menu bar; Linux: a bar drawn by the program at the top of its window.
 #pragma once
 #include <SDL.h>
 #include <string>
+
+class UiText;
 
 class NativeMenu {
 public:
@@ -28,7 +30,21 @@ public:
     // keep the window's client area at w:h while the user resizes it (Windows: WM_SIZING,
     // macOS: NSWindow contentAspectRatio; elsewhere the program corrects the size afterwards)
     void set_aspect(int w, int h);
-    // file dialog for a disk image (Windows/macOS); "" if cancelled or not available
+#if defined(_WIN32) || defined(__APPLE__)
+    static constexpr int BAR_H = 0;                   // the system draws the menu
+    bool bar_event(SDL_Event &, Cmd &) { return false; }
+    void bar_draw(SDL_Renderer *, UiText &, int, int) {}
+#else
+    static constexpr int BAR_H = 26;                  // height of the bar (window units), above the panel
+    static constexpr bool HAS_LCD = false;             // View > Screen
+    // true if the menu took the event (cmd = the command chosen, or NONE); the mouse's position in the
+    // events it leaves is given from the top of the panel
+    bool bar_event(SDL_Event &e, Cmd &cmd);
+    // draws the bar and the open menu over a window of w x (BAR_H + h)
+    void bar_draw(SDL_Renderer *R, UiText &ui, int w, int h);
+    ~NativeMenu();
+#endif
+    // file dialog for a disk image (Windows/macOS; zenity or kdialog on Linux); "" if cancelled or not available
     std::string open_disk_dialog();
     // folder picker (Windows/macOS; zenity or kdialog on Linux); "" if cancelled or not available
     std::string choose_folder_dialog(const std::string &title);
@@ -36,6 +52,7 @@ public:
 private:
     SDL_Window *win = nullptr;
     bool ok = false;
+    struct Bar; Bar *bar = nullptr;                   // (Linux)
     void *menu = nullptr;     // HMENU of View
     void *screen_menu = nullptr, *colour_menu = nullptr, *save_menu = nullptr, *load_menu = nullptr;
 };
