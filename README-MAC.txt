@@ -93,7 +93,8 @@ OPTION B - build it yourself on your Mac (sections 1 to 3).
      and press INST to switch to the flash, SAVE INSTRUMENT / COPY OS TO DISK, instant loads.
    - Fast loading and saving (Options > Hardware > Loading / saving): while a file loads or saves the EPS runs
      at full speed with the sound muted (not while the sequencer plays). "Real speed" turns it off.
-   - D/A converters (Options > Hardware): TDA1541A as the EPS-16 Plus (default) or Ideal.
+   - The outputs go through a model of the EPS-16 Plus's D/A converters (TDA1541A) and of the analog
+     section after them; there is nothing to set.
    - MIDI: the supplied OS disk is set to MIDI MULTI (instruments 1-8 on channels 9-16); the
      on-screen keyboard plays on the "Keyboard channel" (Options, default 9).
 

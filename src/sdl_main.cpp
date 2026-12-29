@@ -1620,6 +1620,7 @@ int main(int argc, char **argv) {
         bool fdc_dirty, has_disk, scsi_fitted, drive_busy;
         uint32_t scsi_act = 0, scsi_wr = 0;
         std::string scsi_sum, disk_path;
+        bool had_events = false;      // (the frame is drawn again when something happened)
         bool want_options = false, want_oex = false, want_scsi_folder = false, want_scsi_mount = false, want_apply = false, want_kb_toggle = false, want_open = false, want_record = false, want_export = false, want_floppy = false, want_floppy_folder = false, want_scsi_lib = false, want_scsi_lib_folder = false;
         std::string bus_paths[8];
         {
@@ -1634,7 +1635,7 @@ int main(int argc, char **argv) {
                 while (SDL_PollEvent(&ev)) {
                     const NativeMenu::Cmd mc = nmenu.command(ev);
                     if (ev.type == SDL_SYSWMEVENT && !mc) continue;      // other Windows messages: not used
-                    evs.push_back(ev); cmds.push_back(mc);
+                    evs.push_back(ev); cmds.push_back(mc); had_events = true;
                 }
             }
             std::unique_lock<std::mutex> lk(mmx, std::defer_lock);
@@ -2142,6 +2143,36 @@ int main(int argc, char **argv) {
         // ------------------------------------------------------------ draw
         uint32_t t = SDL_GetTicks();
         bool blink_on = (t / 250) & 1;
+        // Nothing to draw when nothing has changed: the display, LEDs, sliders, keys, status line and
+        // the mouse are the same as in the last frame (with the options or a drive page open, and at
+        // least every two seconds, it is drawn anyway). The window keeps its picture meanwhile.
+        {
+            static uint64_t last_key = 0;
+            static uint32_t last_draw = 0;
+            uint64_t k = 1469598103934665603ull;
+            auto mix = [&](uint64_t v) { k = (k ^ v) * 1099511628211ull; };
+            bool blinks = false;           // (LEDs, annunciators or characters that blink)
+            for (int i = 0; i < 16; i++) blinks |= pv.ind[i] % 3 == 2 || pv.ind2[i] % 3 == 2 || pv.ind3[i] % 3 == 2;
+            for (int i = 0; i < Panel::COLS; i++) blinks |= (pv.attr[i] & 4) != 0;
+            if (blinks) mix(t / 250);
+            mix(pv.updates); mix((uint64_t)(held_button + 1)); mix((uint64_t)(held_key + 1));
+            mix(has_disk); mix(drive_busy); mix(power_held); mix(fdc_dirty); mix(scsi_act); mix(scsi_wr);
+            {   // (the SCSI LED blinks for a moment after each access)
+                static uint32_t seen = 0, seen_t = 0;
+                if (scsi_act != seen) { seen = scsi_act; seen_t = t; }
+                if (t - seen_t < 400) mix(t / 25);
+            }
+            for (const Ctl &c : controls) mix((uint64_t)(c.val * 1e6));
+            for (int i = 0; i < KEYS; i++) mix(midi_view.note[i].load());
+            mix(midi_view.bend.load()); mix(midi_view.mod.load());
+            mix(std::hash<std::string>()(status)); mix(status_t);
+            if (t - status_t < 12000) mix((t - status_t) / 100);
+            int mx, my; const uint32_t mb = SDL_GetMouseState(&mx, &my); mix((uint64_t)mx << 32 | (uint32_t)my); mix(mb);
+            mix(rec.active()); mix((uint64_t)H_cur);
+            const bool must = had_events || opts_open || phys.open || job.open || scsi_open || floppy_open || shot_at == -2 || t - last_draw > 2000;
+            if (!must && k == last_key) { SDL_Delay(15); continue; }
+            last_key = k; last_draw = t;
+        }
         // the whole window first: with a window of other proportions (maximized, full screen) the
         // bars beside the panel would otherwise show old frames
         SDL_SetRenderDrawColor(R, 0x0c, 0x0d, 0x0e, 255);
@@ -2702,7 +2733,16 @@ int main(int argc, char **argv) {
             shot_at = -1;
         }
         SDL_RenderPresent(R);
-        SDL_Delay(audio_active ? 1 : 5);
+        // at most 60 frames a second (the panel needs no more; screens at 120-144 Hz, or no vsync,
+        // would draw it two or more times as often for nothing)
+        {
+            static uint64_t next_frame = 0;
+            const uint64_t pf = SDL_GetPerformanceFrequency(), now = SDL_GetPerformanceCounter(), per = pf / 60;
+            if (next_frame > now && next_frame - now < per * 2) SDL_Delay((Uint32)((next_frame - now) * 1000 / pf));
+            else if (!audio_active) SDL_Delay(1);
+            const uint64_t t = SDL_GetPerformanceCounter();
+            next_frame = (next_frame > t && next_frame - t < per * 2) ? next_frame + per : t + per;
+        }
     }
     stop = true;
     emu.join();

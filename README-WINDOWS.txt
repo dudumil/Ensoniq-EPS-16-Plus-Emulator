@@ -118,10 +118,9 @@ BOOTING FROM A SCSI DRIVE
    deleting os130.img from roms really removes it.
 
 D/A CONVERTERS
-   View > Options > HARDWARE > D/A converters: "TDA1541A (as the EPS-16 Plus)"
-   (default) models the EPS's converters and the analog section after them
-   (16-bit steps, each sample held for a whole period, the output filter);
-   "Ideal (perfect converter)" only resamples to the sound card's rate.
+   The outputs go through a model of the EPS-16 Plus's converters (TDA1541A) and
+   of the analog section after them: 16-bit steps, each sample held for a whole
+   period, the output filter. There is nothing to set.
 
 FAST LOADING AND SAVING
    While a file is loaded or saved (floppy, SCSI, or writing to the FB-2) the
