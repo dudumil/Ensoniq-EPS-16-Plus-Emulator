@@ -395,8 +395,10 @@ int16_t Eps16::pcm78() {
 void Eps16::otis_frame() {
     int32_t ch[8];
     otis.generate_frame(ch);
-    // The EPS-16 Plus takes the OTIS serial words the other way round (the OTIS "left" word is
-    // the right channel at the outputs and at the ESP): a voice panned left must come out left.
+    // The EPS-16 Plus uses the serial words the other way round: the "left" word of the OTIS and of
+    // the ESP is the right channel at the outputs (a voice panned left must come out left; the effects'
+    // Left / Right settings and RESAMPLE WITH EFFECT's RECORD CHANNEL agree with it). The ESP takes the
+    // OTIS words as they are; here ch[] is put in the order of the outputs.
     for (int c = 0; c < 4; c++) std::swap(ch[c * 2], ch[c * 2 + 1]);
     double l = 0, r = 0;
     float aux[6] = {};
@@ -411,7 +413,7 @@ void Eps16::otis_frame() {
     if (ser_word) {   // the ESP always runs (the OS talks to it); with the effects off its output is bypassed
         for (int p = 0; p < 4; p++) {
             bool on = p < 2 || bus_to_main[p - 2];    // BUS 2/3 can be kept out of the main mix
-            esp.ser_w(p * 2, on ? (int16_t)ch[p * 2] : 0); esp.ser_w(p * 2 + 1, on ? (int16_t)ch[p * 2 + 1] : 0);
+            esp.ser_w(p * 2, on ? (int16_t)ch[p * 2 + 1] : 0); esp.ser_w(p * 2 + 1, on ? (int16_t)ch[p * 2] : 0);
         }
         if (sampen) {
             esp_rate = otis_clock / (double)(frame_clocks * ((128 + frame_clocks - 1) / frame_clocks));
@@ -427,7 +429,7 @@ void Eps16::otis_frame() {
         }
     }
     {
-        l = esp.ser_r(esp_out_port * 2); r = esp.ser_r(esp_out_port * 2 + 1);
+        l = esp.ser_r(esp_out_port * 2 + 1); r = esp.ser_r(esp_out_port * 2);
         if (esp.halted()) l = r = 0;
         if (!fx_enabled) { l = r = 0; for (int c = 0; c < 4; c++) if (c == 0 || (c >= 2 && bus_to_main[c - 2])) { l += ch[c * 2]; r += ch[c * 2 + 1]; } }
         if (aux1_mix) { l += ch[2]; r += ch[3]; }   // AUX 1 (no effect program reads it)
