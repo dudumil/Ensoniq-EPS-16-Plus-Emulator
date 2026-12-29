@@ -9,8 +9,9 @@ boots the original operating system from a floppy image, on an emulated 68000 CP
 sound chip, ES5510 (ESP) effects DSP, DMA controller, floppy controller and SCSI. Nothing of the OS is
 faked, so it behaves like the real instrument.
 
-Available as an app for **Windows** and **macOS** (Apple Silicon and Intel), as a **VST3 instrument plug-in**
-for both and as an **Audio Unit** for Logic Pro and GarageBand, with installers or as portable packages.
+Available as an app for **Windows**, **macOS** (Apple Silicon and Intel) and **Linux** (x86_64), as a **VST3
+instrument plug-in** for all three and as an **Audio Unit** for Logic Pro and GarageBand, with installers
+(Windows and macOS) or as portable packages.
 
 ## New in 2.0
 
@@ -53,14 +54,16 @@ for both and as an **Audio Unit** for Logic Pro and GarageBand, with installers 
 
 ## Download
 
-Get the latest release from the [Releases](../../releases) page. Each system has an **installer**
-(with an uninstaller) and a **portable** package (a folder to unzip anywhere, nothing installed).
+Get the latest release from the [Releases](../../releases) page. Windows and macOS have an
+**installer** (with an uninstaller) and a **portable** package (a folder to unzip anywhere, nothing
+installed); Linux has a portable package.
 The installer zips hold the installer (`Setup.exe` / `.dmg`), a README and the licences.
 
 | | Installer | Portable |
 |---|---|---|
 | **Windows** (64-bit) | `EPS16-Plus-Emulator-Windows-Setup.zip` | `EPS16-Plus-Emulator-Windows-Portable.zip` |
 | **macOS** (Apple Silicon and Intel, 11 or later) | `EPS16-Plus-Emulator-macOS-Installer.zip` | `EPS16-Plus-Emulator-macOS-Portable.zip` |
+| **Linux** (x86_64, glibc 2.35 or later) | | `EPS16-Plus-Emulator-Linux-x86_64.tar.gz` |
 
 Both installers ask for **your own ROMs and OS disk**: the low and high firmware (`.bin`) and the
 operating system disk image (`.img`, `.hfe`, `.ede` or `.eda`). They copy them into the program's `roms`
@@ -75,15 +78,21 @@ keep your ROMs, disk images and settings.
 **macOS installer:** the app goes in Applications › **EPS-16 Plus Emulator** (with its `roms` and `scsi`
 folders and an uninstaller), the VST3 plug-in in `/Library/Audio/Plug-Ins/VST3` and the **Audio Unit**
 (Logic Pro, GarageBand) in `/Library/Audio/Plug-Ins/Components`; *Customize* lets you leave the plug-ins
-out. It comes in a disk image (`.dmg`): open it, then *Install {prod}*. The installer is not signed by Apple: if macOS refuses to open it, right-click it › **Open** (or System
+out. It comes in a disk image (`.dmg`): open it, then *Install EPS-16 Plus Emulator*. The installer is not signed by Apple: if macOS refuses to open it, right-click it › **Open** (or System
 Settings › Privacy & Security › **Open Anyway**). To remove everything, open *Uninstall EPS-16 Plus
 Emulator* in the same folder (it can keep your ROMs, disk images and settings).
+
+**Linux package:** unpack it anywhere (`tar xzf EPS16-Plus-Emulator-Linux-x86_64.tar.gz`), copy your ROMs and OS disk
+into its `roms` folder and start `./eps16`. It needs a 64-bit PC with glibc 2.35 or later (Ubuntu 22.04,
+Debian 12, Fedora 36...). Optional: `./install.sh` adds the program to your applications menu and the VST3
+plug-in to `~/.vst3`, for you only (`./install.sh --remove` takes them away). The menus are at the top of the
+window; the file and folder choosers use `zenity` or `kdialog`. More details: `README.txt` in the package.
 
 **Portable packages:**
 
 | File | What it is |
 |---|---|
-| `eps16.exe` / `EPS-16-Plus.app` | the emulator |
+| `eps16.exe` / `EPS-16-Plus.app` / `eps16` (Linux) | the emulator |
 | `eps16-cli(.exe)` | command-line version (tests, rendering to WAV) |
 | `VST3/EPS16.vst3` | the VST3 instrument plug-in |
 | `AU/EPS16.component` (macOS) | the Audio Unit (Logic Pro, GarageBand) |
@@ -110,7 +119,7 @@ Emulator* in the same folder (it can keep your ROMs, disk images and settings).
 ## You need your own ROM and OS disk
 
 The ROM and the operating system belong to Ensoniq/E-mu and are **not included**. You have to source them from your unit. Put them in the
-`roms` folder next to `eps16.exe` (Windows) or `EPS-16-Plus.app` (macOS):
+`roms` folder next to `eps16.exe` (Windows), `EPS-16-Plus.app` (macOS) or `eps16` (Linux):
 
 - the two EPROMs: `eps16plus-u28.bin` (U28, even bytes) and `eps16plus-u27.bin` (U27, odd bytes);
 - the OS floppy image `os130.img` (or any single `.img` in that folder).
@@ -142,9 +151,10 @@ The ROM and the operating system belong to Ensoniq/E-mu and are **not included**
   on the real unit: right-click an arrow, or press both arrow keys.
 - **MIDI:** the supplied OS disk is set to MIDI MULTI (instruments 1-8 on channels 9-16); by default
   MIDI In is sent to the "Keyboard channel" (9) set in Settings.
-- **Settings** (Settings menu, Ctrl+O): audio driver (Windows: WASAPI, DirectSound, ASIO...; macOS: Core Audio), outputs, sample
+- **Settings** (Settings menu, Ctrl+O): audio driver (Windows: WASAPI, DirectSound, ASIO...; macOS: Core Audio; Linux: ALSA, or SDL for
+  PulseAudio, PipeWire and JACK), outputs, sample
   rate, buffer, OEX-6 outputs, sampler input, MIDI ports and channel, and
-  the SCSI drives, disk and picture folders. Settings are kept in `%APPDATA%\Ensoniq\EPS16emu\eps16.cfg` (macOS: `~/Library/Application Support/Ensoniq/EPS16emu/eps16.cfg`).
+  the SCSI drives, disk and picture folders. Settings are kept in `%APPDATA%\Ensoniq\EPS16emu\eps16.cfg` (macOS: `~/Library/Application Support/Ensoniq/EPS16emu/eps16.cfg`; Linux: `~/.local/share/Ensoniq/EPS16emu/eps16.cfg`).
 
 **Computer keyboard** (it does not play notes: use a MIDI keyboard or the on-screen keyboard):
 
@@ -218,7 +228,7 @@ capacitor; the OEX-6 has the same circuit), then are resampled to the computer's
 
 1. The installers put the plug-ins in place. From a portable package, copy the whole `VST3\EPS16.vst3`
    folder to `C:\Program Files\Common Files\VST3` (Windows) or to `~/Library/Audio/Plug-Ins/VST3/`
-   (macOS), and on macOS `AU/EPS16.component` to `~/Library/Audio/Plug-Ins/Components/` (Logic Pro,
+   (macOS) or `~/.vst3` (Linux; `./install.sh` does it), and on macOS `AU/EPS16.component` to `~/Library/Audio/Plug-Ins/Components/` (Logic Pro,
    GarageBand and other Audio Unit hosts).
 2. Run the app (`eps16.exe` / `EPS-16-Plus.app`) once: the plug-in then uses the same ROMs, OS disk, SCSI folder and settings as
    the app (including the MIDI channel: host notes go to channel 9 by default).
@@ -253,7 +263,8 @@ cmake -S plugin -B build-vst && cmake --build build-vst # VST3 plug-in (download
 
 On macOS, `./build-mac.sh` builds the app, the VST3 and the Audio Unit and makes both packages (the
 installer with `installer/mac/make-pkg.sh`). The Windows packages are made by `installer/windows/package.sh`
-(NSIS for the installer); `.github/workflows/windows.yml` shows the whole cross-compiled build.
+(NSIS for the installer); `.github/workflows/windows.yml` shows the whole cross-compiled build. The Linux package
+is made by `installer/linux/package.sh` (`.github/workflows/linux.yml` lists the libraries it needs).
 
 macOS (universal: Apple Silicon and Intel): `./build-mac.sh` builds `EPS-16-Plus.app` and the VST3 plug-in into `dist/` (see
 `README-MAC.txt`); the `macOS` GitHub Actions workflow does the same on a Mac runner.
