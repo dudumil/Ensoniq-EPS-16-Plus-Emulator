@@ -35,7 +35,7 @@ struct AudioSetup {
     std::string api;                   // AudioApi::id ("" = first available)
     std::string out_dev;               // device name ("" = default)
     std::string in_dev;                // device name ("" = no input, "*" = default input)
-    unsigned rate = 0;                 // 0 = the device's preferred rate
+    unsigned rate = 0;                 // 0 = the rate the device is set to
     unsigned buffer = 256;             // frames per callback
     int out_channels = 2;              // outputs to open, starting at the device's first output
     int in_first = 0, in_count = 2;    // input channels to open (0-based first channel, count)
@@ -56,6 +56,7 @@ public:
     void close();
     bool is_open() const;
     bool has_input() const;
+    bool reset_requested() const;      // the driver wants the streams opened again (ask now and then, window thread)
     unsigned rate() const { return rate_; }
     unsigned buffer() const { return buffer_; }
     int out_channels() const { return out_ch_; }

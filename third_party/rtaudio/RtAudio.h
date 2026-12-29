@@ -406,6 +406,9 @@ class RTAUDIO_DLL_PUBLIC RtAudio
   */
   static RtAudio::Api getCompiledApiByName( const std::string &name );
 
+  //! (this emulator's addition) The ASIO driver asked for a reset, or its sample rate changed, since the last call.
+  static bool asioResetRequested( void );
+
   //! Return the compiled audio API having the given display name.
   /*!
     A case sensitive comparison will check the specified display name

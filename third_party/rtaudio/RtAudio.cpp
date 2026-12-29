@@ -42,6 +42,7 @@
 // RtAudio: Version 6.0.1
 
 #include "RtAudio.h"
+#include <atomic>
 #include <iostream>
 #include <cstdlib>
 #include <cstring>
@@ -170,6 +171,8 @@ public:
 #endif
 
 #if defined(__WINDOWS_ASIO__)
+
+static bool takeAsioReset( void );   // (see asioResetFlag)
 
 class RtApiAsio: public RtApi
 {
@@ -496,6 +499,15 @@ std::string RtAudio :: getApiDisplayName( RtAudio::Api api )
   if (api < 0 || api >= RtAudio::NUM_APIS)
     return "Unknown";
   return rtaudio_api_names[api][1];
+}
+
+bool RtAudio :: asioResetRequested( void )
+{
+#if defined(__WINDOWS_ASIO__)
+  return takeAsioReset();
+#else
+  return false;
+#endif
 }
 
 RtAudio::Api RtAudio :: getCompiledApiByName( const std::string &name )
@@ -3325,6 +3337,11 @@ static ASIOCallbacks asioCallbacks;
 static ASIODriverInfo driverInfo;
 static CallbackInfo *asioCallbackInfo;
 static bool asioXRun;
+// (this emulator's change) The driver asks for a reset (or its sample rate changed). RtAudio closed the
+// stream from a thread of its own at once, also while it was still being opened or closed by the
+// program: a crash. Now the request is only noted, and the program opens the device again.
+static std::atomic<bool> asioResetFlag{ false };
+static std::atomic<double> asioStreamRate{ 0.0 };
 static bool streamOpen = false; // Tracks whether any instance of RtAudio has a stream open
 
 struct AsioHandle {
@@ -3486,6 +3503,11 @@ bool RtApiAsio :: probeDeviceInfo( RtAudio::DeviceInfo &info )
     }
   }
 
+  // The rate the device is set to now (this emulator's addition).
+  ASIOSampleRate deviceRate = 0;
+  if ( ASIOGetSampleRate( &deviceRate ) == ASE_OK && deviceRate > 0 )
+    info.currentSampleRate = (unsigned int) ( deviceRate + 0.5 );
+
   // Determine supported data types ... just check first channel and assume rest are the same.
   ASIOChannelInfo channelInfo;
   channelInfo.channel = 0;
@@ -3520,6 +3542,7 @@ bool RtApiAsio :: probeDeviceInfo( RtAudio::DeviceInfo &info )
 
 static void bufferSwitch( long index, ASIOBool /*processNow*/ )
 {
+  if ( !asioCallbackInfo ) return;
   RtApiAsio *object = (RtApiAsio *) asioCallbackInfo->object;
   object->callbackEvent( index );
 }
@@ -3613,6 +3636,7 @@ bool RtApiAsio :: probeDeviceOpen( unsigned int deviceId, StreamMode mode, unsig
   }
 
   // Set the sample rate only if necessary
+  asioStreamRate = (double) sampleRate;
   if ( currentRate != sampleRate ) {
     result = ASIOSetSampleRate( (ASIOSampleRate) sampleRate );
     if ( result != ASE_OK ) {
@@ -3937,6 +3961,7 @@ void RtApiAsio :: closeStream()
   ASIODisposeBuffers();
   ASIOExit();
   drivers.removeCurrentDriver();
+  asioCallbackInfo = 0;
 
   AsioHandle *handle = (AsioHandle *) stream_.apiHandle;
   if ( handle ) {
@@ -4014,7 +4039,8 @@ RtAudioErrorType RtApiAsio :: stopStream()
   if ( stream_.mode == OUTPUT || stream_.mode == DUPLEX ) {
     if ( handle->drainCounter == 0 ) {
       handle->drainCounter = 2;
-      WaitForSingleObject( handle->condition, INFINITE );  // block until signaled
+      // (not for ever: a driver that asked for a reset may not call back any more)
+      WaitForSingleObject( handle->condition, 500 );
     }
   }
 
@@ -4225,6 +4251,8 @@ bool RtApiAsio :: callbackEvent( long bufferIndex )
   return SUCCESS;
 }
 
+static bool takeAsioReset( void ) { return asioResetFlag.exchange( false ); }
+
 static void sampleRateChanged( ASIOSampleRate sRate )
 {
   // The ASIO documentation says that this usually only happens during
@@ -4233,13 +4261,7 @@ static void sampleRateChanged( ASIOSampleRate sRate )
   // sample rate status of an AES/EBU or S/PDIF digital input at the
   // audio device.
 
-  RtApi *object = (RtApi *) asioCallbackInfo->object;
-  if ( object->getStreamSampleRate() != sRate ) {
-    asioCallbackInfo->deviceDisconnected = true; // flag for either rate change or disconnect
-    unsigned threadId;
-    asioCallbackInfo->thread = _beginthreadex( NULL, 0, &asioStopStream,
-                                               asioCallbackInfo, 0, &threadId );
-  }
+  if ( sRate > 0 && sRate != asioStreamRate.load() ) asioResetFlag = true;     // (the program opens the device again)
 }
 
 static long asioMessages( long selector, long value, void* /*message*/, double* /*opt*/ )
@@ -4260,19 +4282,11 @@ static long asioMessages( long selector, long value, void* /*message*/, double* 
       ret = 1L;
     break;
   case kAsioResetRequest:
-    // This message is received when a device is disconnected (and
-    // perhaps when the sample rate changes). It indicates that the
-    // driver should be reset, which is accomplished by calling
-    // ASIOStop(), ASIODisposeBuffers() and removing the driver. But
-    // since this message comes from the driver, we need to let this
-    // function return before attempting to close the stream and
-    // remove the driver. Thus, we invoke a thread to initiate the
-    // stream closing.
-    asioCallbackInfo->deviceDisconnected = true; // flag for either rate change or disconnect
-    unsigned threadId;
-    asioCallbackInfo->thread = _beginthreadex( NULL, 0, &asioStopStream,
-                                               asioCallbackInfo, 0, &threadId );
-    //std::cerr << "\nRtApiAsio: driver reset requested!!!" << std::endl;
+    // This message is received when a device is disconnected, or when its
+    // settings (buffer size, sample rate...) change. The stream has to be
+    // closed and opened again, but not from here nor from another thread:
+    // the program does it when it sees asioResetRequested().
+    asioResetFlag = true;
     ret = 1L;
     break;
   case kAsioResyncRequest:

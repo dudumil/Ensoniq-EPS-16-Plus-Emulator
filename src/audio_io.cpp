@@ -80,6 +80,15 @@ bool AudioIO::is_open() const {
     return d->sdl_out != 0 || d->sdl_in != 0;
 }
 
+// an ASIO driver asked for a reset (its settings changed, the device came back...): open() again
+bool AudioIO::reset_requested() const {
+#ifdef ASR_WITH_RTAUDIO
+    return RtAudio::asioResetRequested() && is_open();
+#else
+    return false;
+#endif
+}
+
 bool AudioIO::has_input() const {
 #ifdef ASR_WITH_RTAUDIO
     if ((d->duplex && d->in_ch) || (d->rt_in && d->rt_in->isStreamOpen())) return true;
@@ -194,7 +203,12 @@ bool AudioIO::open(const AudioSetup &s, Render render, Capture capture, std::str
     if (!s.in_dev.empty() && !have_in) err = "input device not found: " + s.in_dev;
 
     unsigned rate = s.rate;
-    if (!rate) rate = oinfo.preferredSampleRate ? oinfo.preferredSampleRate : oinfo.currentSampleRate ? oinfo.currentSampleRate : 48000;
+    if (!rate) {                                 // automatic: the rate the device is set to
+        const auto &rs = oinfo.sampleRates;
+        const unsigned cur = oinfo.currentSampleRate;
+        if (cur && (rs.empty() || std::find(rs.begin(), rs.end(), cur) != rs.end())) rate = cur;
+        else rate = oinfo.preferredSampleRate ? oinfo.preferredSampleRate : 48000;
+    }
     RtAudio::StreamParameters op;
     op.deviceId = oinfo.ID;
     op.nChannels = (unsigned)std::max(1, std::min(s.out_channels, (int)oinfo.outputChannels));

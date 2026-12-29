@@ -1603,6 +1603,18 @@ int main(int argc, char **argv) {
     std::string shown_title;
 
     while (!quit) {
+        // an ASIO driver that asked for a reset: its device is opened again from here (after a moment, as
+        // drivers ask several times in a row; not for ever, if opening it makes the driver ask again)
+        {
+            static Uint32 asked = 0, first = 0; static int times = 0;
+            const Uint32 now = SDL_GetTicks();
+            if (aio.reset_requested()) asked = now | 1;
+            if (asked && now - asked > 250) {
+                asked = 0;
+                if (now - first > 10000) { first = now; times = 0; }
+                if (++times <= 4) { std::lock_guard<std::mutex> g(mmx); apply_audio(); }
+            }
+        }
         safe.tick(SDL_GetTicks());   // (the devices have run a while: the marker goes)
         Panel pv;                     // snapshot of the machine state for drawing
         bool fdc_dirty, has_disk, scsi_fitted, drive_busy;
