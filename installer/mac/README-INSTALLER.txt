@@ -1,6 +1,8 @@
 %PRODUCT% %VERSION% - macOS INSTALLER
 %LINE%
 
+%NOTICE%
+
 macOS 11 or later, Apple Silicon or Intel.
 
 BEFORE YOU START

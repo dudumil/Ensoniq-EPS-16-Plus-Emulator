@@ -4,6 +4,8 @@
 #   ./install.sh            add the menu entry and the plug-in
 #   ./install.sh --remove   take them away again (this folder, your ROMs and settings stay)
 set -e
+echo "@NOTICE@"
+echo
 D=$(cd "$(dirname "$0")" && pwd)
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}
 DESK="$DATA/applications/@ID@.desktop"

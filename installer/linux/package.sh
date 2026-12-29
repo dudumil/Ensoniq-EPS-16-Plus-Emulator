@@ -23,7 +23,7 @@ cp "$ROOT/roms/README.txt" "$P/roms/"
 cp "$ROOT/scsi/README.txt" "$P/scsi/"
 cp "$ROOT/src/mac/${EXE}_icon.png" "$P/$EXE.png"
 "$ROOT/installer/fill-readme.sh" "$HERE/README-LINUX.txt" "$P/README.txt"
-sed -e "s|@PRODUCT@|$PRODUCT|g; s|@SHORT@|$SHORT|g; s|@EXE@|$EXE|g; s|@ID@|$ID|g; s|@MACHINE@|$MACHINE|g" \
+sed -e "s|@PRODUCT@|$PRODUCT|g; s|@SHORT@|$SHORT|g; s|@EXE@|$EXE|g; s|@ID@|$ID|g; s|@MACHINE@|$MACHINE|g; s|@NOTICE@|$NOTICE|g" \
     "$HERE/install.sh" > "$P/install.sh"
 chmod 755 "$P/install.sh" "$P/$EXE" "$P/$EXE-cli"
 cp "$ROOT"/LICENSES/*.txt "$ROOT/musashi/LICENSE-Musashi.txt" "$ROOT/third_party/RtMidi-LICENSE.txt" \

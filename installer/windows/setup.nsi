@@ -40,6 +40,7 @@ VIAddVersionKey "LegalCopyright" "GNU GPL v3"
 !define MUI_FINISHPAGE_RUN_TEXT "Open the ${PRODUCT}"
 
 !insertmacro MUI_PAGE_WELCOME
+Page custom NoticePageCreate
 !insertmacro MUI_PAGE_LICENSE "${SRC}\licenses\GPL-3.0.txt"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
@@ -49,6 +50,33 @@ Page custom RomsPageCreate RomsPageLeave
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+
+; ------------------------------------------------------------------ "this is free" notice
+Var NoticeFont
+Function NoticePageCreate
+    !insertmacro MUI_HEADER_TEXT "Free software" "Please read this before you go on."
+    nsDialogs::Create 1018
+    Pop $0
+    ${If} $0 == error
+        Abort
+    ${EndIf}
+    ${NSD_CreateLabel} 0 14u 100% 66u "${NOTICE}"
+    Pop $0
+    CreateFont $NoticeFont "$(^Font)" 13 700
+    SendMessage $0 ${WM_SETFONT} $NoticeFont 1
+    SetCtlColors $0 C00000 transparent
+    ${NSD_CreateLabel} 0 90u 100% 10u "The program and its source code can be downloaded at no cost from:"
+    Pop $0
+    ${NSD_CreateLink} 0 102u 100% 12u "${REPO_URL}"
+    Pop $0
+    SetCtlColors $0 0563C1 transparent
+    ${NSD_OnClick} $0 NoticeLink
+    nsDialogs::Show
+FunctionEnd
+Function NoticeLink
+    Pop $0
+    ExecShell "open" "${REPO_URL}"
+FunctionEnd
 
 ; ------------------------------------------------------------------ the ROMs and the OS disk
 Var RomLo

@@ -173,6 +173,9 @@ component au "$W/au" /Library/Audio/Plug-Ins/Components "$W/scripts-au"
 cp "$ROOT/LICENSE" "$W/res/LICENSE.txt"
 sips -z 256 256 "$ROOT/installer/icons/setup.png" --out "$W/res/setup.png" >/dev/null
 cat > "$W/res/welcome.txt" <<EOF
+$NOTICE
+Download it at no cost from $REPO_URL
+
 $PRODUCT $VERSION
 
 This installs:

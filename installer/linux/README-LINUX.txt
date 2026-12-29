@@ -1,6 +1,8 @@
 %PRODUCT% %VERSION% FOR LINUX
 %LINE%
 
+%NOTICE%
+
 For 64-bit PCs (x86_64) with a recent distribution (Ubuntu 22.04, Debian 12, Fedora 36 or later,
 or any with glibc 2.35 or later). Sound through ALSA, PulseAudio, PipeWire or JACK; the window
 through X11 or Wayland. Nothing else to install.

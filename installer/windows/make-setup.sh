@@ -39,6 +39,8 @@ BS='\'
     printf '!define ROM_LO_LABEL "%s"\n' "$ROM_LO_LABEL"
     printf '!define ROM_HI_LABEL "%s"\n' "$ROM_HI_LABEL"
     printf '!define OS_LABEL "%s"\n' "$OS_LABEL"
+    printf '!define NOTICE "%s"\n' "$NOTICE"
+    printf '!define REPO_URL "%s"\n' "$REPO_URL"
     printf '!define UNINST_KEY "Software%sMicrosoft%sWindows%sCurrentVersion%sUninstall%s%sEmulator"\n' "$BS" "$BS" "$BS" "$BS" "$BS" "$SHORT"
     printf '!define SIZE_KB %s\n' "$SIZE_KB"
     printf '!macro DATA_DIRS_CREATE\n'
