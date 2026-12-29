@@ -202,9 +202,11 @@ void Plugin::send_midi_out(ProcessData &data) {
 
 // ------------------------------------------------------------------ audio
 tresult PLUGIN_API Plugin::process(ProcessData &data) {
-    midi.clear();
     collect_midi(data);
-    if (data.numSamples <= 0) return kResultOk;
+    if (data.numSamples <= 0) {          // a block without audio can carry events (note offs when the host stops): for the next one
+        for (EngineMidi &e : midi) e.offset = 0;
+        return kResultOk;
+    }
     std::stable_sort(midi.begin(), midi.end(), [](const EngineMidi &a, const EngineMidi &b) { return a.offset < b.offset; });
 
     float *out[8] = {};
@@ -222,6 +224,7 @@ tresult PLUGIN_API Plugin::process(ProcessData &data) {
         in_l = data.inputs[0].channelBuffers32[0]; in_r = data.inputs[0].channelBuffers32[1];
     }
     eng.process(out, in_l, in_r, data.numSamples, midi, aux_active);
+    midi.clear();
     send_midi_out(data);
     return kResultOk;
 }

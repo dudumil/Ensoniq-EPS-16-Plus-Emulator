@@ -77,6 +77,11 @@ extern "C" {
  * (specified later in this header).
  */
 
+/* One 68000 (this emulator's change: the core kept its state in globals, now each machine has its
+ * own, so several can run at the same time). m68k_create() makes one; it must not be called from
+ * two threads at once (the first call builds the opcode table). */
+typedef struct m68k_state m68k_state;
+
 /* Causes an interrupt autovector (0x18 + interrupt level) to be taken.
  * This happens in a real 68K if VPA or AVEC is asserted during an interrupt
  * acknowledge cycle instead of DTACK.
@@ -176,9 +181,9 @@ typedef enum
  */
 
 /* Read from anywhere */
-unsigned int  m68k_read_memory_8(unsigned int address);
-unsigned int  m68k_read_memory_16(unsigned int address);
-unsigned int  m68k_read_memory_32(unsigned int address);
+unsigned int  m68k_read_memory_8(void *user, unsigned int address);
+unsigned int  m68k_read_memory_16(void *user, unsigned int address);
+unsigned int  m68k_read_memory_32(void *user, unsigned int address);
 
 /* Read data immediately following the PC */
 unsigned int  m68k_read_immediate_16(unsigned int address);
@@ -195,9 +200,9 @@ unsigned int m68k_read_disassembler_16 (unsigned int address);
 unsigned int m68k_read_disassembler_32 (unsigned int address);
 
 /* Write to anywhere */
-void m68k_write_memory_8(unsigned int address, unsigned int value);
-void m68k_write_memory_16(unsigned int address, unsigned int value);
-void m68k_write_memory_32(unsigned int address, unsigned int value);
+void m68k_write_memory_8(void *user, unsigned int address, unsigned int value);
+void m68k_write_memory_16(void *user, unsigned int address, unsigned int value);
+void m68k_write_memory_32(void *user, unsigned int address, unsigned int value);
 
 /* Special call to simulate undocumented 68k behavior when move.l with a
  * predecrement destination mode is executed.
@@ -206,7 +211,7 @@ void m68k_write_memory_32(unsigned int address, unsigned int value);
  *
  * Enable this functionality with M68K_SIMULATE_PD_WRITES in m68kconf.h.
  */
-void m68k_write_memory_32_pd(unsigned int address, unsigned int value);
+void m68k_write_memory_32_pd(void *user, unsigned int address, unsigned int value);
 
 
 
@@ -232,7 +237,7 @@ void m68k_write_memory_32_pd(unsigned int address, unsigned int value);
  * services the interrupt.
  * Default behavior: return M68K_INT_ACK_AUTOVECTOR.
  */
-void m68k_set_int_ack_callback(int  (*callback)(int int_level));
+void m68k_set_int_ack_callback(m68k_state *M68, int  (*callback)(int int_level));
 
 
 /* Set the callback for a breakpoint acknowledge (68010+).
@@ -241,7 +246,7 @@ void m68k_set_int_ack_callback(int  (*callback)(int int_level));
  * BKPT instruction for 68020+, or 0 for 68010.
  * Default behavior: do nothing.
  */
-void m68k_set_bkpt_ack_callback(void (*callback)(unsigned int data));
+void m68k_set_bkpt_ack_callback(m68k_state *M68, void (*callback)(unsigned int data));
 
 
 /* Set the callback for the RESET instruction.
@@ -249,7 +254,7 @@ void m68k_set_bkpt_ack_callback(void (*callback)(unsigned int data));
  * The CPU calls this callback every time it encounters a RESET instruction.
  * Default behavior: do nothing.
  */
-void m68k_set_reset_instr_callback(void  (*callback)(void));
+void m68k_set_reset_instr_callback(m68k_state *M68, void  (*callback)(void));
 
 
 /* Set the callback for informing of a large PC change.
@@ -258,14 +263,14 @@ void m68k_set_reset_instr_callback(void  (*callback)(void));
  * by a large value (currently set for changes by longwords).
  * Default behavior: do nothing.
  */
-void m68k_set_pc_changed_callback(void  (*callback)(unsigned int new_pc));
+void m68k_set_pc_changed_callback(m68k_state *M68, void  (*callback)(unsigned int new_pc));
 
 /* Set the callback for the TAS instruction.
  * You must enable M68K_TAS_HAS_CALLBACK in m68kconf.h.
  * The CPU calls this callback every time it encounters a TAS instruction.
  * Default behavior: return 1, allow writeback.
  */
-void m68k_set_tas_instr_callback(int  (*callback)(void));
+void m68k_set_tas_instr_callback(m68k_state *M68, int  (*callback)(void));
 
 /* Set the callback for illegal instructions.
  * You must enable M68K_ILLG_HAS_CALLBACK in m68kconf.h.
@@ -273,7 +278,7 @@ void m68k_set_tas_instr_callback(int  (*callback)(void));
  * which must return 1 if it handles the instruction normally or 0 if it's really an illegal instruction.
  * Default behavior: return 0, exception will occur.
  */
-void m68k_set_illg_instr_callback(int  (*callback)(int));
+void m68k_set_illg_instr_callback(m68k_state *M68, int  (*callback)(int));
 
 /* Set the callback for TRAP instructions.
  * You must enable M68K_TRAP_HAS_CALLBACK in m68kconf.h.
@@ -281,7 +286,7 @@ void m68k_set_illg_instr_callback(int  (*callback)(int));
  * which must return 1 if it handles the instruction or 0 if it's to be handled on the CPU.
  * Default behavior: return 0, exception will occur.
  */
-void m68k_set_trap_instr_callback(int  (*callback)(int));
+void m68k_set_trap_instr_callback(m68k_state *M68, int  (*callback)(int));
 
 /* Set the callback for CPU function code changes.
  * You must enable M68K_EMULATE_FC in m68kconf.h.
@@ -290,7 +295,7 @@ void m68k_set_trap_instr_callback(int  (*callback)(int));
  * access it is (supervisor/user, program/data and such).
  * Default behavior: do nothing.
  */
-void m68k_set_fc_callback(void  (*callback)(unsigned int new_fc));
+void m68k_set_fc_callback(m68k_state *M68, void  (*callback)(unsigned int new_fc));
 
 
 /* Set a callback for the instruction cycle of the CPU.
@@ -299,7 +304,7 @@ void m68k_set_fc_callback(void  (*callback)(unsigned int new_fc));
  * instruction cycle.
  * Default behavior: do nothing.
  */
-void m68k_set_instr_hook_callback(void  (*callback)(unsigned int pc));
+void m68k_set_instr_hook_callback(m68k_state *M68, void  (*callback)(unsigned int pc));
 
 
 
@@ -311,12 +316,14 @@ void m68k_set_instr_hook_callback(void  (*callback)(unsigned int pc));
  * Currently supported types are: M68K_CPU_TYPE_68000, M68K_CPU_TYPE_68010,
  * M68K_CPU_TYPE_EC020, and M68K_CPU_TYPE_68020.
  */
-void m68k_set_cpu_type(unsigned int cpu_type);
+void m68k_set_cpu_type(m68k_state *M68, unsigned int cpu_type);
 
 /* Do whatever initialisations the core requires.  Should be called
  * at least once at init time.
  */
-void m68k_init(void);
+m68k_state *m68k_create(void *user);     /* user: passed to the memory and interrupt functions */
+void m68k_destroy(m68k_state *M68);
+void m68k_set_hook(m68k_state *M68, int on);   /* the instruction hook on / off */
 
 /* Pulse the RESET pin on the CPU.
  * You *MUST* reset the CPU at least once to initialize the emulation
@@ -324,65 +331,51 @@ void m68k_init(void);
  *       the CPU for the first time, the CPU will be set to
  *       M68K_CPU_TYPE_68000.
  */
-void m68k_pulse_reset(void);
+void m68k_pulse_reset(m68k_state *M68);
 
 /* execute num_cycles worth of instructions.  returns number of cycles used */
-int m68k_execute(int num_cycles);
+int m68k_execute(m68k_state *M68, int num_cycles);
 
 /* These functions let you read/write/modify the number of cycles left to run
  * while m68k_execute() is running.
  * These are useful if the 68k accesses a memory-mapped port on another device
  * that requires immediate processing by another CPU.
  */
-int m68k_cycles_run(void);              /* Number of cycles run so far */
-int m68k_cycles_remaining(void);        /* Number of cycles left */
-void m68k_modify_timeslice(int cycles); /* Modify cycles left */
-void m68k_end_timeslice(void);          /* End timeslice now */
+int m68k_cycles_run(m68k_state *M68);              /* Number of cycles run so far */
+int m68k_cycles_remaining(m68k_state *M68);        /* Number of cycles left */
+void m68k_modify_timeslice(m68k_state *M68, int cycles); /* Modify cycles left */
+void m68k_end_timeslice(m68k_state *M68);          /* End timeslice now */
 
 /* Set the IPL0-IPL2 pins on the CPU (IRQ).
  * A transition from < 7 to 7 will cause a non-maskable interrupt (NMI).
  * Setting IRQ to 0 will clear an interrupt request.
  */
-void m68k_set_irq(unsigned int int_level);
+void m68k_set_irq(m68k_state *M68, unsigned int int_level);
 
 /* Set the virtual irq lines, where the highest level
  * active line is automatically selected.  If you use this function,
  * do not use m68k_set_irq.
  */
-void m68k_set_virq(unsigned int level, unsigned int active);
-unsigned int m68k_get_virq(unsigned int level);
+void m68k_set_virq(m68k_state *M68, unsigned int level, unsigned int active);
+unsigned int m68k_get_virq(m68k_state *M68, unsigned int level);
 
 /* Halt the CPU as if you pulsed the HALT pin. */
-void m68k_pulse_halt(void);
+void m68k_pulse_halt(m68k_state *M68);
 
 
-/* Trigger a bus error exception */
-void m68k_pulse_bus_error(void);
-
-
-/* Context switching to allow multiple CPUs */
-
-/* Get the size of the cpu context in bytes */
-unsigned int m68k_context_size(void);
-
-/* Get a cpu context */
-unsigned int m68k_get_context(void* dst);
-
-/* set the current cpu context */
-void m68k_set_context(void* dst);
-
-/* Register the CPU state information */
-void m68k_state_register(const char *type, int index);
-
+/* Save states: the registers, flags, interrupt and cycle state (m68kstate.c) */
+unsigned int m68k_state_size(void);
+void m68k_state_save(const m68k_state *M68, void *dst);
+void m68k_state_load(m68k_state *M68, const void *src);
 
 /* Peek at the internals of a CPU context.  This can either be a context
  * retrieved using m68k_get_context() or the currently running context.
  * If context is NULL, the currently running CPU context will be used.
  */
-unsigned int m68k_get_reg(void* context, m68k_register_t reg);
+unsigned int m68k_get_reg(const m68k_state* context, m68k_register_t reg);
 
 /* Poke values into the internals of the currently running CPU context */
-void m68k_set_reg(m68k_register_t reg, unsigned int value);
+void m68k_set_reg(m68k_state *M68, m68k_register_t reg, unsigned int value);
 
 /* Check if an instruction is valid for the specified CPU type */
 unsigned int m68k_is_valid_instruction(unsigned int instruction, unsigned int cpu_type);

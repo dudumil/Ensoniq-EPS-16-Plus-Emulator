@@ -1,4 +1,5 @@
 #include "state_io.h"
+#include <algorithm>
 #include <cstdlib>
 #include <cstdio>
 #include "duart.h"
@@ -135,21 +136,23 @@ void Duart::run(double clocks) {
     if (ip2_hz > 0 && (mode & 3) <= 1) { rate = ip2_hz / xtal; div = (mode & 1) ? 16.0 : 1.0; }
     if (mode >= 4 || ct_running) {
         ct_acc += clocks * rate / div;
-        while (ct_acc >= 1.0) {
-            ct_acc -= 1.0;
-            if (mode >= 4) {   // timer: square wave of period 2 x preload, ISR once per period
-                if (counter == 0) {
-                    counter = (ctur << 8) | ctlr;
-                    ct_half = !ct_half;
-                    if (!ct_half || !half_period_irq) isr |= 0x08;
-                }
-                else counter--;
-            } else {
-                counter--;
-                if (counter == 0xffff) { isr |= 0x08; }
+        int n = (int)ct_acc;                   // whole ticks: counted down in one step up to each zero
+        ct_acc -= n;
+        bool ev = false;
+        while (n > 0) {
+            if (counter > 0) {
+                const int k = std::min(n, (int)counter);
+                counter = (uint16_t)(counter - k); n -= k;
+                continue;
             }
+            n--;
+            if (mode >= 4) {                   // timer: square wave of period 2 x preload, ISR once per period
+                counter = (ctur << 8) | ctlr;
+                ct_half = !ct_half;
+                if (!ct_half || !half_period_irq) { isr |= 0x08; ev = true; }
+            } else { counter = 0xffff; isr |= 0x08; ev = true; }
         }
-        update_irq();
+        if (ev) update_irq();
     }
     for (int c = 0; c < 2; c++) {
         Chan &ch = chan[c];
@@ -170,12 +173,14 @@ void Duart::run(double clocks) {
         // (the button releases) are held back until the receiver is on again instead of being
         // lost, otherwise the OS believes RECORD is still held and ignores the next buttons.
         // (and they are not pushed into a full FIFO either: the panel micro waits)
-        if (ch.rx_t <= 0 && !ch.rxq.empty() && (c != 1 || (ch.rx_en && ch.fifo_n < 3))) {
+        // Channel A is MIDI In: bytes wait for a place in the FIFO too. On the real machine a byte that
+        // comes while the CPU is too busy to read the three before it is lost (overrun); if it belongs
+        // to a note off the note hangs, so here the cable waits.
+        if (ch.rx_t <= 0 && !ch.rxq.empty() && (ch.rx_en ? ch.fifo_n < 3 : c != 1)) {
             uint8_t b = ch.rxq.front(); ch.rxq.pop_front();
             static const bool dbg = getenv("ASR_DBG_DUART") != nullptr;
             if (ch.rx_en) {
-                if (ch.fifo_n < 3) ch.fifo[ch.fifo_n++] = b;
-                else { ch.sr |= 0x10; if (dbg) fprintf(stderr, "[DUART] ch%d overrun, lost %02x\n", c, b); }   // overrun
+                ch.fifo[ch.fifo_n++] = b;
                 update_sr(c);
             } else if (dbg) fprintf(stderr, "[DUART] ch%d receiver off, lost %02x\n", c, b);
             ch.rx_t = byte_clocks(c);

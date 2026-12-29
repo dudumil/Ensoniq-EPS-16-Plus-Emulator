@@ -26,6 +26,7 @@ inline int32_t clamp16(int32_t v) { return v > 32767 ? 32767 : v < -32768 ? -327
 ES5505::ES5505() { reset(); }
 
 void ES5505::reset() {
+    for (Settled &t : m_settled) t.on = false;
     for (auto &v : m_voice) v = Voice{};
     m_active = 31; m_irqv = 0x80; m_page = 0; m_sermode = 1;
     for (auto &c : m_ch) c = 0;
@@ -55,6 +56,9 @@ void ES5505::generate_voice(Voice &v, int32_t *dest) {
         s1 = (int16_t)read_sample(bank, a & 0xfffff);
         s2 = (int16_t)read_sample(bank, (a + 1) & 0xfffff);
     }
+    Settled &still = m_settled[&v - m_voice];
+    if (stopped && still.on && s1 == still.s1 && s2 == still.s2) { dest[0] += still.l; dest[1] += still.r; return; }
+    const Voice before = v;
     int32_t frac = acc & ((1 << FRAC) - 1);
     int32_t s = s1 + (((s2 - s1) * frac) >> FRAC);
 
@@ -80,9 +84,15 @@ void ES5505::generate_voice(Voice &v, int32_t *dest) {
         break;
     }
     s = clamp16(s);
-    dest[0] += volume(s, v.lvol);
-    dest[1] += volume(s, v.rvol);
-    if (stopped) return;
+    const int32_t l = volume(s, v.lvol), r = volume(s, v.rvol);
+    dest[0] += l;
+    dest[1] += r;
+    if (stopped) {
+        still.on = v.o1n1 == before.o1n1 && v.o2n1 == before.o2n1 && v.o2n2 == before.o2n2 &&
+                   v.o3n1 == before.o3n1 && v.o3n2 == before.o3n2 && v.o4n1 == before.o4n1;
+        still.s1 = s1; still.s2 = s2; still.l = l; still.r = r;
+        return;
+    }
 
     // address generation and looping (spec 4.1: the remainder past the end keeps the phase)
     int64_t ac = acc, st = v.start, en = v.end;
@@ -129,6 +139,7 @@ void ES5505::write(int reg, uint16_t data, uint16_t mask) {
     if (reg == 13) { m_active = data & 0x1f; return; }
     if (reg == 14) return;
     Voice &v = m_voice[m_page & 0x1f];
+    m_settled[m_page & 0x1f].on = false;
     auto merge16 = [&](uint32_t old) { return (uint16_t)((old & ~mask) | (data & mask)); };
     if (m_page < 0x20) {
         switch (reg) {
@@ -207,6 +218,14 @@ uint16_t ES5505::read(int reg) {
     return 0;
 }
 
+bool ES5505::voices_running() const {
+    for (int n = 0; n <= m_active; n++) {
+        const Voice &v = m_voice[n];
+        if (!(v.control & CR_STOPMASK) && (v.lvol | v.rvol)) return true;
+    }
+    return false;
+}
+
 void ES5505::dump(FILE *f) const {
     fprintf(f, "OTIS active=%d page=%02x irqv=%02x sermode=%04x\n", m_active, m_page, m_irqv, m_sermode);
     for (int n = 0; n <= m_active; n++) {
@@ -221,4 +240,5 @@ void ES5505::dump(FILE *f) const {
 void ES5505::snap(StateIO &s) {
     s.tag("OTIS");
     s(m_voice, m_active, m_irqv, m_page, m_sermode, m_ch, ser3_in);
+    for (Settled &t : m_settled) t.on = false;
 }

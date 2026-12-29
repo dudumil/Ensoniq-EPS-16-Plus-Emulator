@@ -1,5 +1,6 @@
 #include "eps16_engine.h"
 #include "efe_disk.h"
+#include "u8file.h"
 #include "search_dirs.h"
 #include "hfe_image.h"
 #include "settings.h"
@@ -37,31 +38,17 @@ static std::string installed_dir() {
 #endif
 }
 
-// ------------------------------------------------------------------ shared 68000 core
-static std::mutex g_mx;                 // guards every machine and the Musashi globals
-static Eps16Engine *g_owner = nullptr;  // instance whose CPU context is loaded in Musashi
-
+// ------------------------------------------------------------------ the machine
 // Patch Select buttons used by the editor (same indices as RackUI): a resistor network on AN1
 static const int PATCH_L = 40, PATCH_R = 41;
 
-Eps16Engine::Eps16Engine() { cpu_ctx.resize(m68k_context_size()); }
+Eps16Engine::Eps16Engine() = default;
 
 Eps16Engine::~Eps16Engine() {
-    std::lock_guard<std::mutex> g(g_mx);
+    std::lock_guard<std::mutex> g(mx);
     if (m && m->fdc.dirty) m->fdc.save();
     if (m && m->flash.dirty) m->flash.save(flash_file());
-    if (g_owner == this) g_owner = nullptr;
     m.reset();
-    g_machine = g_owner ? g_owner->m.get() : nullptr;
-}
-
-void Eps16Engine::activate() {
-    if (g_owner != this) {
-        if (g_owner) m68k_get_context(g_owner->cpu_ctx.data());
-        m68k_set_context(cpu_ctx.data());
-        g_owner = this;
-    }
-    g_machine = m.get();
 }
 
 static bool copy_if_missing(const fs::path &src, const fs::path &dst) {
@@ -73,11 +60,9 @@ static bool copy_if_missing(const fs::path &src, const fs::path &dst) {
 }
 
 bool Eps16Engine::boot(const std::string &resources, const std::string &user) {
-    std::lock_guard<std::mutex> g(g_mx);
+    std::lock_guard<std::mutex> g(mx);
     res_dir = resources; user_dir = user;
-    if (g_owner && g_owner != this) m68k_get_context(g_owner->cpu_ctx.data());   // keep the running one
-    m.reset(new Eps16());                  // the constructor points g_machine at the new machine
-    g_owner = this;
+    m.reset(new Eps16());
     m->fdc.fast = true;                    // fast floppy transfers, as in the stand-alone program
     m->out_rate = fs;
     m->midi_out = [this](uint8_t b) { midi_out.push_back(b); };
@@ -141,7 +126,7 @@ bool Eps16Engine::boot(const std::string &resources, const std::string &user) {
 void Eps16Engine::set_status(const std::string &s) { status = s; status_serial++; }
 
 void Eps16Engine::set_sample_rate(double rate) {
-    std::lock_guard<std::mutex> g(g_mx);
+    std::lock_guard<std::mutex> g(mx);
     fs = rate > 1000 ? rate : 44100;
     if (m) { m->out_rate = fs; m->audio.clear(); m->audio_aux.clear(); }
 }
@@ -162,12 +147,11 @@ void Eps16Engine::ensure_frames(size_t frames) {
 
 void Eps16Engine::process(float *const *out, const float *in_l, const float *in_r, int frames,
                           const std::vector<EngineMidi> &midi, const bool aux_active[3]) {
-    std::lock_guard<std::mutex> g(g_mx);
+    std::lock_guard<std::mutex> g(mx);
     if (!ok || frames <= 0) {
         for (int c = 0; c < 8; c++) if (out[c]) memset(out[c], 0, sizeof(float) * (frames > 0 ? frames : 0));
         return;
     }
-    activate();
     run_commands();
     bool sep_before = m->aux_separate();
     for (int i = 0; i < 3; i++) m->aux_to_main[i] = !aux_active[i];
@@ -260,7 +244,7 @@ void Eps16Engine::analog(int ch, uint16_t v) {
 }
 
 void Eps16Engine::save_floppy() {
-    std::lock_guard<std::mutex> g(g_mx);
+    std::lock_guard<std::mutex> g(mx);
     if (m && m->fdc.dirty && m->fdc.save()) set_status("Disk saved: " + m->fdc.path);
     if (m && m->flash.dirty) m->flash.save(flash_file());
 }
@@ -273,7 +257,7 @@ std::string Eps16Engine::flash_file() const { return FlashBank::file_for(app_dir
 void Eps16Engine::flash_tick() {
     std::vector<uint8_t> copy;
     {
-        std::lock_guard<std::mutex> g(g_mx);
+        std::lock_guard<std::mutex> g(mx);
         if (!ok || !m || !m->flash.dirty) return;
         if (m->flash.changes != flash_seen) { flash_seen = m->flash.changes; return; }
         copy = m->flash.mem;
@@ -284,6 +268,7 @@ void Eps16Engine::flash_tick() {
 
 void Eps16Engine::insert_files(const std::vector<std::string> &files) {
     push(cmd_mx, cmds, [this, files](Eps16 &a) {
+        std::lock_guard<std::recursive_mutex> io(image_files());
         if (efe::too_big_for_floppy(files, false)) {      // too big for a floppy: on a temporary SCSI hard disk, on a free ID
             std::string path, label, err = efe::make_scsi_disk_file(files, false, "eps16-scsi-", path, label);
             if (!err.empty()) { set_status(err); return; }
@@ -465,9 +450,8 @@ std::vector<std::string> Eps16Engine::scsi_paths() const { return scsi_list; }
 std::vector<uint8_t> Eps16Engine::machine_state() {
     std::vector<uint8_t> raw;
     {
-        std::lock_guard<std::mutex> g(g_mx);
+        std::lock_guard<std::mutex> g(mx);
         if (!ok || !m) return raw;
-        activate();                        // (the CPU registers are in Musashi's globals)
         run_commands();
         if (m->fdc.dirty) m->fdc.save();   // the state takes the floppy back from its file
         raw = m->save_state_raw();
@@ -513,9 +497,9 @@ void Eps16Engine::restore(const std::string &fl, const std::vector<std::string> 
 
 EngineSnapshot Eps16Engine::snapshot() {
     EngineSnapshot s;
-    std::lock_guard<std::mutex> g(g_mx);
+    std::lock_guard<std::mutex> g(mx);
     if (!m) return s;
-    if (ok) { activate(); run_commands(); }
+    if (ok) run_commands();
     s.booted = ok;
     s.panel = m->panel;
     s.disk = m->fdc.has_disk(); s.drive_busy = m->fdc.motor_on(); s.scsi_activity = m->scsi.activity.load(std::memory_order_relaxed);
@@ -528,7 +512,7 @@ EngineSnapshot Eps16Engine::snapshot() {
 }
 
 double Eps16Engine::emulated_seconds() {
-    std::lock_guard<std::mutex> g(g_mx);
+    std::lock_guard<std::mutex> g(mx);
     return m ? m->cycles() / m->cpu_clock : 0;
 }
 

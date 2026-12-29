@@ -112,7 +112,7 @@ M68KMAKE_PROTOTYPE_FOOTER
 /* Build the opcode handler table */
 void m68ki_build_opcode_table(void);
 
-extern void (*m68ki_instruction_jump_table[0x10000])(void); /* opcode handler jump table */
+extern void (*m68ki_instruction_jump_table[0x10000])(m68k_state *); /* opcode handler jump table */
 extern unsigned char m68ki_cycles[][0x10000];
 
 
@@ -136,13 +136,13 @@ M68KMAKE_TABLE_HEADER
 
 #define NUM_CPU_TYPES 5
 
-void  (*m68ki_instruction_jump_table[0x10000])(void); /* opcode handler jump table */
+void  (*m68ki_instruction_jump_table[0x10000])(m68k_state *); /* opcode handler jump table */
 unsigned char m68ki_cycles[NUM_CPU_TYPES][0x10000]; /* Cycles used by CPU type */
 
 /* This is used to generate the opcode handler jump table */
 typedef struct
 {
-	void (*opcode_handler)(void);        /* handler function */
+	void (*opcode_handler)(m68k_state *);        /* handler function */
 	unsigned int  mask;                  /* mask on opcode */
 	unsigned int  match;                 /* what to match after masking */
 	unsigned char cycles[NUM_CPU_TYPES]; /* cycles each cpu type takes */
@@ -283,9 +283,9 @@ M68KMAKE_OPCODE_HANDLER_HEADER
 
 #include <stdio.h>
 #include "m68kcpu.h"
-extern void m68040_fpu_op0(void);
-extern void m68040_fpu_op1(void);
-extern void m68881_mmu_ops(void);
+extern void m68040_fpu_op0(m68k_state *M68);
+extern void m68040_fpu_op1(m68k_state *M68);
+extern void m68881_mmu_ops(m68k_state *M68);
 
 /* ======================================================================== */
 /* ========================= INSTRUCTION HANDLERS ========================= */
@@ -905,13 +905,13 @@ M68KMAKE_OPCODE_HANDLER_BODY
 
 M68KMAKE_OP(1010, 0, ., .)
 {
-	m68ki_exception_1010();
+	m68ki_exception_1010(M68);
 }
 
 
 M68KMAKE_OP(1111, 0, ., .)
 {
-	m68ki_exception_1111();
+	m68ki_exception_1111(M68);
 }
 
 
@@ -919,10 +919,10 @@ M68KMAKE_OP(040fpu0, 32, ., .)
 {
 	if(CPU_TYPE_IS_030_PLUS(CPU_TYPE))
 	{
-		m68040_fpu_op0();
+		m68040_fpu_op0(M68);
 		return;
 	}
-	m68ki_exception_1111();
+	m68ki_exception_1111(M68);
 }
 
 
@@ -930,10 +930,10 @@ M68KMAKE_OP(040fpu1, 32, ., .)
 {
 	if(CPU_TYPE_IS_030_PLUS(CPU_TYPE))
 	{
-		m68040_fpu_op1();
+		m68040_fpu_op1(M68);
 		return;
 	}
-	m68ki_exception_1111();
+	m68ki_exception_1111(M68);
 }
 
 
@@ -966,7 +966,7 @@ M68KMAKE_OP(abcd, 8, rr, .)
 
 M68KMAKE_OP(abcd, 8, mm, ax7)
 {
-	uint src = OPER_AY_PD_8();
+	uint src = OPER_AY_PD_8(M68);
 	uint ea  = EA_A7_PD_8();
 	uint dst = m68ki_read_8(ea);
 	uint res = LOW_NIBBLE(src) + LOW_NIBBLE(dst) + XFLAG_AS_1();
@@ -992,7 +992,7 @@ M68KMAKE_OP(abcd, 8, mm, ax7)
 
 M68KMAKE_OP(abcd, 8, mm, ay7)
 {
-	uint src = OPER_A7_PD_8();
+	uint src = OPER_A7_PD_8(M68);
 	uint ea  = EA_AX_PD_8();
 	uint dst = m68ki_read_8(ea);
 	uint res = LOW_NIBBLE(src) + LOW_NIBBLE(dst) + XFLAG_AS_1();
@@ -1018,7 +1018,7 @@ M68KMAKE_OP(abcd, 8, mm, ay7)
 
 M68KMAKE_OP(abcd, 8, mm, axy7)
 {
-	uint src = OPER_A7_PD_8();
+	uint src = OPER_A7_PD_8(M68);
 	uint ea  = EA_A7_PD_8();
 	uint dst = m68ki_read_8(ea);
 	uint res = LOW_NIBBLE(src) + LOW_NIBBLE(dst) + XFLAG_AS_1();
@@ -1044,7 +1044,7 @@ M68KMAKE_OP(abcd, 8, mm, axy7)
 
 M68KMAKE_OP(abcd, 8, mm, .)
 {
-	uint src = OPER_AY_PD_8();
+	uint src = OPER_AY_PD_8(M68);
 	uint ea  = EA_AX_PD_8();
 	uint dst = m68ki_read_8(ea);
 	uint res = LOW_NIBBLE(src) + LOW_NIBBLE(dst) + XFLAG_AS_1();
@@ -1559,7 +1559,7 @@ M68KMAKE_OP(addx, 32, rr, .)
 
 M68KMAKE_OP(addx, 8, mm, ax7)
 {
-	uint src = OPER_AY_PD_8();
+	uint src = OPER_AY_PD_8(M68);
 	uint ea  = EA_A7_PD_8();
 	uint dst = m68ki_read_8(ea);
 	uint res = src + dst + XFLAG_AS_1();
@@ -1577,7 +1577,7 @@ M68KMAKE_OP(addx, 8, mm, ax7)
 
 M68KMAKE_OP(addx, 8, mm, ay7)
 {
-	uint src = OPER_A7_PD_8();
+	uint src = OPER_A7_PD_8(M68);
 	uint ea  = EA_AX_PD_8();
 	uint dst = m68ki_read_8(ea);
 	uint res = src + dst + XFLAG_AS_1();
@@ -1595,7 +1595,7 @@ M68KMAKE_OP(addx, 8, mm, ay7)
 
 M68KMAKE_OP(addx, 8, mm, axy7)
 {
-	uint src = OPER_A7_PD_8();
+	uint src = OPER_A7_PD_8(M68);
 	uint ea  = EA_A7_PD_8();
 	uint dst = m68ki_read_8(ea);
 	uint res = src + dst + XFLAG_AS_1();
@@ -1613,7 +1613,7 @@ M68KMAKE_OP(addx, 8, mm, axy7)
 
 M68KMAKE_OP(addx, 8, mm, .)
 {
-	uint src = OPER_AY_PD_8();
+	uint src = OPER_AY_PD_8(M68);
 	uint ea  = EA_AX_PD_8();
 	uint dst = m68ki_read_8(ea);
 	uint res = src + dst + XFLAG_AS_1();
@@ -1631,7 +1631,7 @@ M68KMAKE_OP(addx, 8, mm, .)
 
 M68KMAKE_OP(addx, 16, mm, .)
 {
-	uint src = OPER_AY_PD_16();
+	uint src = OPER_AY_PD_16(M68);
 	uint ea  = EA_AX_PD_16();
 	uint dst = m68ki_read_16(ea);
 	uint res = src + dst + XFLAG_AS_1();
@@ -1649,7 +1649,7 @@ M68KMAKE_OP(addx, 16, mm, .)
 
 M68KMAKE_OP(addx, 32, mm, .)
 {
-	uint src = OPER_AY_PD_32();
+	uint src = OPER_AY_PD_32(M68);
 	uint ea  = EA_AX_PD_32();
 	uint dst = m68ki_read_32(ea);
 	uint res = src + dst + XFLAG_AS_1();
@@ -1844,7 +1844,7 @@ M68KMAKE_OP(andi, 32, ., .)
 
 M68KMAKE_OP(andi, 16, toc, .)
 {
-	m68ki_set_ccr(m68ki_get_ccr() & OPER_I_8());
+	m68ki_set_ccr(M68, m68ki_get_ccr() & OPER_I_8());
 }
 
 
@@ -1854,10 +1854,10 @@ M68KMAKE_OP(andi, 16, tos, .)
 	{
 		uint src = OPER_I_16();
 		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
-		m68ki_set_sr(m68ki_get_sr() & src);
+		m68ki_set_sr(M68, m68ki_get_sr() & src);
 		return;
 	}
-	m68ki_exception_privilege_violation();
+	m68ki_exception_privilege_violation(M68);
 }
 
 
@@ -2299,7 +2299,7 @@ M68KMAKE_OP(bcc, 8, ., .)
 	if(M68KMAKE_CC)
 	{
 		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
-		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		m68ki_branch_8(M68, MASK_OUT_ABOVE_8(REG_IR));
 		return;
 	}
 	USE_CYCLES(CYC_BCC_NOTAKE_B);
@@ -2313,7 +2313,7 @@ M68KMAKE_OP(bcc, 16, ., .)
 		uint offset = OPER_I_16();
 		REG_PC -= 2;
 		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
-		m68ki_branch_16(offset);
+		m68ki_branch_16(M68, offset);
 		return;
 	}
 	REG_PC += 2;
@@ -2330,7 +2330,7 @@ M68KMAKE_OP(bcc, 32, ., .)
 			uint offset = OPER_I_32();
 			REG_PC -= 4;
 			m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
-			m68ki_branch_32(offset);
+			m68ki_branch_32(M68, offset);
 			return;
 		}
 		REG_PC += 4;
@@ -2341,7 +2341,7 @@ M68KMAKE_OP(bcc, 32, ., .)
 		if(M68KMAKE_CC)
 		{
 			m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
-			m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+			m68ki_branch_8(M68, MASK_OUT_ABOVE_8(REG_IR));
 			return;
 		}
 		USE_CYCLES(CYC_BCC_NOTAKE_B);
@@ -2464,7 +2464,7 @@ M68KMAKE_OP(bfchg, 32, ., d)
 
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -2491,9 +2491,9 @@ M68KMAKE_OP(bfchg, 32, ., .)
 		width = ((width-1) & 31) + 1;
 
 		mask_base = MASK_OUT_ABOVE_32(0xffffffff << (32 - width));
-		ea = m68ki_bitfield_patch_ea(ea, offset);
+		ea = m68ki_bitfield_patch_ea(M68, ea, offset);
 		offset = m68ki_bitfield_patch_offset(offset);
-		data = m68ki_load_bitfield(ea, offset, width);
+		data = m68ki_load_bitfield(M68, ea, offset, width);
 
 		FLAG_N = NFLAG_32(data.field & mask_base);
 		FLAG_Z = data.field & mask_base;
@@ -2501,10 +2501,10 @@ M68KMAKE_OP(bfchg, 32, ., .)
 		FLAG_C = CFLAG_CLEAR;
 
 		data.field ^= mask_base;
-		m68ki_store_bitfield(ea, offset, width, data.field, &data);
+		m68ki_store_bitfield(M68, ea, offset, width, data.field, &data);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -2541,7 +2541,7 @@ M68KMAKE_OP(bfclr, 32, ., d)
 
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -2566,9 +2566,9 @@ M68KMAKE_OP(bfclr, 32, ., .)
 		width = ((width-1) & 31) + 1;
 
 		mask_base = MASK_OUT_ABOVE_32(0xffffffff << (32 - width));
-		ea = m68ki_bitfield_patch_ea(ea, offset);
+		ea = m68ki_bitfield_patch_ea(M68, ea, offset);
 		offset = m68ki_bitfield_patch_offset(offset);
-		data = m68ki_load_bitfield(ea, offset, width);
+		data = m68ki_load_bitfield(M68, ea, offset, width);
 
 		FLAG_N = NFLAG_32(data.field & mask_base);
 		FLAG_Z = data.field & mask_base;
@@ -2576,10 +2576,10 @@ M68KMAKE_OP(bfclr, 32, ., .)
 		FLAG_C = CFLAG_CLEAR;
 
 		data.field &= ~mask_base;
-		m68ki_store_bitfield(ea, offset, width, data.field, &data);
+		m68ki_store_bitfield(M68, ea, offset, width, data.field, &data);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -2613,7 +2613,7 @@ M68KMAKE_OP(bfexts, 32, ., d)
 
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -2661,7 +2661,7 @@ M68KMAKE_OP(bfexts, 32, ., .)
 
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -2695,7 +2695,7 @@ M68KMAKE_OP(bfextu, 32, ., d)
 
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -2742,7 +2742,7 @@ M68KMAKE_OP(bfextu, 32, ., .)
 
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -2780,7 +2780,7 @@ M68KMAKE_OP(bfffo, 32, ., d)
 
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -2832,7 +2832,7 @@ M68KMAKE_OP(bfffo, 32, ., .)
 
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -2874,7 +2874,7 @@ M68KMAKE_OP(bfins, 32, ., d)
 
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -2900,9 +2900,9 @@ M68KMAKE_OP(bfins, 32, ., .)
 		width = ((width-1) & 31) + 1;
 
 		mask_base = MASK_OUT_ABOVE_32(0xffffffff << (32 - width));
-		ea = m68ki_bitfield_patch_ea(ea, offset);
+		ea = m68ki_bitfield_patch_ea(M68, ea, offset);
 		offset = m68ki_bitfield_patch_offset(offset);
-		data = m68ki_load_bitfield(ea, offset, width);
+		data = m68ki_load_bitfield(M68, ea, offset, width);
 
 		insert_base = MASK_OUT_ABOVE_32(insert_base << (32 - width));
 
@@ -2912,10 +2912,10 @@ M68KMAKE_OP(bfins, 32, ., .)
 		FLAG_C = CFLAG_CLEAR;
 
 		data.field = (data.field & ~mask_base) | insert_base;
-		m68ki_store_bitfield(ea, offset, width, data.field, &data);
+		m68ki_store_bitfield(M68, ea, offset, width, data.field, &data);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -2952,7 +2952,7 @@ M68KMAKE_OP(bfset, 32, ., d)
 
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -2977,9 +2977,9 @@ M68KMAKE_OP(bfset, 32, ., .)
 		width = ((width-1) & 31) + 1;
 
 		mask_base = MASK_OUT_ABOVE_32(0xffffffff << (32 - width));
-		ea = m68ki_bitfield_patch_ea(ea, offset);
+		ea = m68ki_bitfield_patch_ea(M68, ea, offset);
 		offset = m68ki_bitfield_patch_offset(offset);
-		data = m68ki_load_bitfield(ea, offset, width);
+		data = m68ki_load_bitfield(M68, ea, offset, width);
 
 		FLAG_N = NFLAG_32(data.field);
 		FLAG_Z = data.field & mask_base;
@@ -2987,10 +2987,10 @@ M68KMAKE_OP(bfset, 32, ., .)
 		FLAG_C = CFLAG_CLEAR;
 
 		data.field |= mask_base;
-		m68ki_store_bitfield(ea, offset, width, data.field, &data);
+		m68ki_store_bitfield(M68, ea, offset, width, data.field, &data);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3025,7 +3025,7 @@ M68KMAKE_OP(bftst, 32, ., d)
 
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3076,7 +3076,7 @@ M68KMAKE_OP(bftst, 32, ., .)
 		}
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3086,14 +3086,14 @@ M68KMAKE_OP(bkpt, 0, ., .)
 	{
 		m68ki_bkpt_ack(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE) ? REG_IR & 7 : 0);	/* auto-disable (see m68kcpu.h) */
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
 M68KMAKE_OP(bra, 8, ., .)
 {
 	m68ki_trace_t0();				   /* auto-disable (see m68kcpu.h) */
-	m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+	m68ki_branch_8(M68, MASK_OUT_ABOVE_8(REG_IR));
 	if(REG_PC == REG_PPC)
 		USE_ALL_CYCLES();
 }
@@ -3104,7 +3104,7 @@ M68KMAKE_OP(bra, 16, ., .)
 	uint offset = OPER_I_16();
 	REG_PC -= 2;
 	m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
-	m68ki_branch_16(offset);
+	m68ki_branch_16(M68, offset);
 	if(REG_PC == REG_PPC)
 		USE_ALL_CYCLES();
 }
@@ -3117,7 +3117,7 @@ M68KMAKE_OP(bra, 32, ., .)
 		uint offset = OPER_I_32();
 		REG_PC -= 4;
 		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
-		m68ki_branch_32(offset);
+		m68ki_branch_32(M68, offset);
 		if(REG_PC == REG_PPC)
 			USE_ALL_CYCLES();
 		return;
@@ -3125,7 +3125,7 @@ M68KMAKE_OP(bra, 32, ., .)
 	else
 	{
 		m68ki_trace_t0();				   /* auto-disable (see m68kcpu.h) */
-		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		m68ki_branch_8(M68, MASK_OUT_ABOVE_8(REG_IR));
 		if(REG_PC == REG_PPC)
 			USE_ALL_CYCLES();
 	}
@@ -3177,8 +3177,8 @@ M68KMAKE_OP(bset, 8, s, .)
 M68KMAKE_OP(bsr, 8, ., .)
 {
 	m68ki_trace_t0();				   /* auto-disable (see m68kcpu.h) */
-	m68ki_push_32(REG_PC);
-	m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+	m68ki_push_32(M68, REG_PC);
+	m68ki_branch_8(M68, MASK_OUT_ABOVE_8(REG_IR));
 }
 
 
@@ -3186,9 +3186,9 @@ M68KMAKE_OP(bsr, 16, ., .)
 {
 	uint offset = OPER_I_16();
 	m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
-	m68ki_push_32(REG_PC);
+	m68ki_push_32(M68, REG_PC);
 	REG_PC -= 2;
-	m68ki_branch_16(offset);
+	m68ki_branch_16(M68, offset);
 }
 
 
@@ -3198,16 +3198,16 @@ M68KMAKE_OP(bsr, 32, ., .)
 	{
 		uint offset = OPER_I_32();
 		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
-		m68ki_push_32(REG_PC);
+		m68ki_push_32(M68, REG_PC);
 		REG_PC -= 4;
-		m68ki_branch_32(offset);
+		m68ki_branch_32(M68, offset);
 		return;
 	}
 	else
 	{
 		m68ki_trace_t0();				   /* auto-disable (see m68kcpu.h) */
-		m68ki_push_32(REG_PC);
-		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		m68ki_push_32(M68, REG_PC);
+		m68ki_branch_8(M68, MASK_OUT_ABOVE_8(REG_IR));
 	}
 }
 
@@ -3253,7 +3253,7 @@ M68KMAKE_OP(callm, 32, ., .)
 					 m68k_disassemble_quick(ADDRESS_68K(REG_PC - 2))));
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3282,7 +3282,7 @@ M68KMAKE_OP(cas, 8, ., .)
 		}
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3311,7 +3311,7 @@ M68KMAKE_OP(cas, 16, ., .)
 		}
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3340,7 +3340,7 @@ M68KMAKE_OP(cas, 32, ., .)
 		}
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3385,7 +3385,7 @@ M68KMAKE_OP(cas2, 16, ., .)
 		*compare2 = BIT_F(word2) ? (uint)MAKE_INT_16(dest2) : MASK_OUT_BELOW_16(*compare2) | dest2;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3430,7 +3430,7 @@ M68KMAKE_OP(cas2, 32, ., .)
 		*compare2 = dest2;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3448,7 +3448,7 @@ M68KMAKE_OP(chk, 16, ., d)
 		return;
 	}
 	FLAG_N = (src < 0)<<7;
-	m68ki_exception_trap(EXCEPTION_CHK);
+	m68ki_exception_trap(M68, EXCEPTION_CHK);
 }
 
 
@@ -3466,7 +3466,7 @@ M68KMAKE_OP(chk, 16, ., .)
 		return;
 	}
 	FLAG_N = (src < 0)<<7;
-	m68ki_exception_trap(EXCEPTION_CHK);
+	m68ki_exception_trap(M68, EXCEPTION_CHK);
 }
 
 
@@ -3486,10 +3486,10 @@ M68KMAKE_OP(chk, 32, ., d)
 			return;
 		}
 		FLAG_N = (src < 0)<<7;
-		m68ki_exception_trap(EXCEPTION_CHK);
+		m68ki_exception_trap(M68, EXCEPTION_CHK);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3509,10 +3509,10 @@ M68KMAKE_OP(chk, 32, ., .)
 			return;
 		}
 		FLAG_N = (src < 0)<<7;
-		m68ki_exception_trap(EXCEPTION_CHK);
+		m68ki_exception_trap(M68, EXCEPTION_CHK);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3534,12 +3534,12 @@ M68KMAKE_OP(chk2cmp2, 8, ., pcdi)
     FLAG_C = (lower_bound <= upper_bound ? compare < lower_bound || compare > upper_bound : compare > upper_bound || compare < lower_bound) << 8;
 
 		if(COND_CS() && BIT_B(word2))
-				m68ki_exception_trap(EXCEPTION_CHK);
+				m68ki_exception_trap(M68, EXCEPTION_CHK);
 		return;
 	}
 
       
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3560,11 +3560,11 @@ M68KMAKE_OP(chk2cmp2, 8, ., pcix)
     FLAG_C = (lower_bound <= upper_bound ? compare < lower_bound || compare > upper_bound : compare > upper_bound || compare < lower_bound) << 8;
 
 		if(COND_CS() && BIT_B(word2))
-				m68ki_exception_trap(EXCEPTION_CHK);
+				m68ki_exception_trap(M68, EXCEPTION_CHK);
 		return;
 
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3586,10 +3586,10 @@ M68KMAKE_OP(chk2cmp2, 8, ., .)
     FLAG_C = (lower_bound <= upper_bound ? compare < lower_bound || compare > upper_bound : compare > upper_bound || compare < lower_bound) << 8;
 
 		if(COND_CS() && BIT_B(word2))
-				m68ki_exception_trap(EXCEPTION_CHK);
+				m68ki_exception_trap(M68, EXCEPTION_CHK);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3610,10 +3610,10 @@ M68KMAKE_OP(chk2cmp2, 16, ., pcdi)
     FLAG_C = (lower_bound <= upper_bound ? compare < lower_bound || compare > upper_bound : compare > upper_bound || compare < lower_bound) << 8;
 
 		if(COND_CS() && BIT_B(word2))
-				m68ki_exception_trap(EXCEPTION_CHK);
+				m68ki_exception_trap(M68, EXCEPTION_CHK);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3634,10 +3634,10 @@ M68KMAKE_OP(chk2cmp2, 16, ., pcix)
     FLAG_C = (lower_bound <= upper_bound ? compare < lower_bound || compare > upper_bound : compare > upper_bound || compare < lower_bound) << 8;
 
 		if(COND_CS() && BIT_B(word2))
-				m68ki_exception_trap(EXCEPTION_CHK);
+				m68ki_exception_trap(M68, EXCEPTION_CHK);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3658,10 +3658,10 @@ M68KMAKE_OP(chk2cmp2, 16, ., .)
         FLAG_C = (lower_bound <= upper_bound ? compare < lower_bound || compare > upper_bound : compare > upper_bound || compare < lower_bound) << 8;
 
 		if(COND_CS() && BIT_B(word2))
-				m68ki_exception_trap(EXCEPTION_CHK);
+				m68ki_exception_trap(M68, EXCEPTION_CHK);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3680,10 +3680,10 @@ M68KMAKE_OP(chk2cmp2, 32, ., pcdi)
     FLAG_C = (lower_bound <= upper_bound ? compare < lower_bound || compare > upper_bound : compare > upper_bound || compare < lower_bound) << 8;
     
 		if(COND_CS() && BIT_B(word2))
-				m68ki_exception_trap(EXCEPTION_CHK);
+				m68ki_exception_trap(M68, EXCEPTION_CHK);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3702,10 +3702,10 @@ M68KMAKE_OP(chk2cmp2, 32, ., pcix)
     FLAG_C = (lower_bound <= upper_bound ? compare < lower_bound || compare > upper_bound : compare > upper_bound || compare < lower_bound) << 8;
     
 		if(COND_CS() && BIT_B(word2))
-				m68ki_exception_trap(EXCEPTION_CHK);
+				m68ki_exception_trap(M68, EXCEPTION_CHK);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -3725,10 +3725,10 @@ M68KMAKE_OP(chk2cmp2, 32, ., .)
         FLAG_C = (lower_bound <= upper_bound ? compare < lower_bound || compare > upper_bound : compare > upper_bound || compare < lower_bound) << 8;
     
 		if(COND_CS() && BIT_B(word2))
-				m68ki_exception_trap(EXCEPTION_CHK);
+				m68ki_exception_trap(M68, EXCEPTION_CHK);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -4011,7 +4011,7 @@ M68KMAKE_OP(cmpi, 8, ., pcdi)
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
 		uint src = OPER_I_8();
-		uint dst = OPER_PCDI_8();
+		uint dst = OPER_PCDI_8(M68);
 		uint res = dst - src;
 
 		FLAG_N = NFLAG_8(res);
@@ -4020,7 +4020,7 @@ M68KMAKE_OP(cmpi, 8, ., pcdi)
 		FLAG_C = CFLAG_8(res);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -4029,7 +4029,7 @@ M68KMAKE_OP(cmpi, 8, ., pcix)
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
 		uint src = OPER_I_8();
-		uint dst = OPER_PCIX_8();
+		uint dst = OPER_PCIX_8(M68);
 		uint res = dst - src;
 
 		FLAG_N = NFLAG_8(res);
@@ -4038,7 +4038,7 @@ M68KMAKE_OP(cmpi, 8, ., pcix)
 		FLAG_C = CFLAG_8(res);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -4073,7 +4073,7 @@ M68KMAKE_OP(cmpi, 16, ., pcdi)
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
 		uint src = OPER_I_16();
-		uint dst = OPER_PCDI_16();
+		uint dst = OPER_PCDI_16(M68);
 		uint res = dst - src;
 
 		FLAG_N = NFLAG_16(res);
@@ -4082,7 +4082,7 @@ M68KMAKE_OP(cmpi, 16, ., pcdi)
 		FLAG_C = CFLAG_16(res);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -4091,7 +4091,7 @@ M68KMAKE_OP(cmpi, 16, ., pcix)
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
 		uint src = OPER_I_16();
-		uint dst = OPER_PCIX_16();
+		uint dst = OPER_PCIX_16(M68);
 		uint res = dst - src;
 
 		FLAG_N = NFLAG_16(res);
@@ -4100,7 +4100,7 @@ M68KMAKE_OP(cmpi, 16, ., pcix)
 		FLAG_C = CFLAG_16(res);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -4136,7 +4136,7 @@ M68KMAKE_OP(cmpi, 32, ., pcdi)
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
 		uint src = OPER_I_32();
-		uint dst = OPER_PCDI_32();
+		uint dst = OPER_PCDI_32(M68);
 		uint res = dst - src;
 
 		FLAG_N = NFLAG_32(res);
@@ -4145,7 +4145,7 @@ M68KMAKE_OP(cmpi, 32, ., pcdi)
 		FLAG_C = CFLAG_SUB_32(src, dst, res);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -4154,7 +4154,7 @@ M68KMAKE_OP(cmpi, 32, ., pcix)
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
 		uint src = OPER_I_32();
-		uint dst = OPER_PCIX_32();
+		uint dst = OPER_PCIX_32(M68);
 		uint res = dst - src;
 
 		FLAG_N = NFLAG_32(res);
@@ -4163,14 +4163,14 @@ M68KMAKE_OP(cmpi, 32, ., pcix)
 		FLAG_C = CFLAG_SUB_32(src, dst, res);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
 M68KMAKE_OP(cmpm, 8, ., ax7)
 {
-	uint src = OPER_AY_PI_8();
-	uint dst = OPER_A7_PI_8();
+	uint src = OPER_AY_PI_8(M68);
+	uint dst = OPER_A7_PI_8(M68);
 	uint res = dst - src;
 
 	FLAG_N = NFLAG_8(res);
@@ -4182,8 +4182,8 @@ M68KMAKE_OP(cmpm, 8, ., ax7)
 
 M68KMAKE_OP(cmpm, 8, ., ay7)
 {
-	uint src = OPER_A7_PI_8();
-	uint dst = OPER_AX_PI_8();
+	uint src = OPER_A7_PI_8(M68);
+	uint dst = OPER_AX_PI_8(M68);
 	uint res = dst - src;
 
 	FLAG_N = NFLAG_8(res);
@@ -4195,8 +4195,8 @@ M68KMAKE_OP(cmpm, 8, ., ay7)
 
 M68KMAKE_OP(cmpm, 8, ., axy7)
 {
-	uint src = OPER_A7_PI_8();
-	uint dst = OPER_A7_PI_8();
+	uint src = OPER_A7_PI_8(M68);
+	uint dst = OPER_A7_PI_8(M68);
 	uint res = dst - src;
 
 	FLAG_N = NFLAG_8(res);
@@ -4208,8 +4208,8 @@ M68KMAKE_OP(cmpm, 8, ., axy7)
 
 M68KMAKE_OP(cmpm, 8, ., .)
 {
-	uint src = OPER_AY_PI_8();
-	uint dst = OPER_AX_PI_8();
+	uint src = OPER_AY_PI_8(M68);
+	uint dst = OPER_AX_PI_8(M68);
 	uint res = dst - src;
 
 	FLAG_N = NFLAG_8(res);
@@ -4221,8 +4221,8 @@ M68KMAKE_OP(cmpm, 8, ., .)
 
 M68KMAKE_OP(cmpm, 16, ., .)
 {
-	uint src = OPER_AY_PI_16();
-	uint dst = OPER_AX_PI_16();
+	uint src = OPER_AY_PI_16(M68);
+	uint dst = OPER_AX_PI_16(M68);
 	uint res = dst - src;
 
 	FLAG_N = NFLAG_16(res);
@@ -4234,8 +4234,8 @@ M68KMAKE_OP(cmpm, 16, ., .)
 
 M68KMAKE_OP(cmpm, 32, ., .)
 {
-	uint src = OPER_AY_PI_32();
-	uint dst = OPER_AX_PI_32();
+	uint src = OPER_AY_PI_32(M68);
+	uint dst = OPER_AX_PI_32(M68);
 	uint res = dst - src;
 
 	FLAG_N = NFLAG_32(res);
@@ -4254,7 +4254,7 @@ M68KMAKE_OP(cpbcc, 32, ., .)
 					 m68k_disassemble_quick(ADDRESS_68K(REG_PC - 2))));
 		return;
 	}
-	m68ki_exception_1111();
+	m68ki_exception_1111(M68);
 }
 
 
@@ -4267,7 +4267,7 @@ M68KMAKE_OP(cpdbcc, 32, ., .)
 					 m68k_disassemble_quick(ADDRESS_68K(REG_PC - 2))));
 		return;
 	}
-	m68ki_exception_1111();
+	m68ki_exception_1111(M68);
 }
 
 
@@ -4280,7 +4280,7 @@ M68KMAKE_OP(cpgen, 32, ., .)
 					 m68k_disassemble_quick(ADDRESS_68K(REG_PC - 2))));
 		return;
 	}
-	m68ki_exception_1111();
+	m68ki_exception_1111(M68);
 }
 
 
@@ -4293,7 +4293,7 @@ M68KMAKE_OP(cpscc, 32, ., .)
 					 m68k_disassemble_quick(ADDRESS_68K(REG_PC - 2))));
 		return;
 	}
-	m68ki_exception_1111();
+	m68ki_exception_1111(M68);
 }
 
 
@@ -4308,7 +4308,7 @@ M68KMAKE_OP(cptrapcc, 32, ., .)
         REG_PC += 4;  
 		return;
 	}
-	m68ki_exception_1111();
+	m68ki_exception_1111(M68);
 }
 
 
@@ -4329,7 +4329,7 @@ M68KMAKE_OP(dbf, 16, ., .)
 		uint offset = OPER_I_16();
 		REG_PC -= 2;
 		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
-		m68ki_branch_16(offset);
+		m68ki_branch_16(M68, offset);
 		USE_CYCLES(CYC_DBCC_F_NOEXP);
 		return;
 	}
@@ -4351,7 +4351,7 @@ M68KMAKE_OP(dbcc, 16, ., .)
 			uint offset = OPER_I_16();
 			REG_PC -= 2;
 			m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
-			m68ki_branch_16(offset);
+			m68ki_branch_16(M68, offset);
 			USE_CYCLES(CYC_DBCC_F_NOEXP);
 			return;
 		}
@@ -4397,7 +4397,7 @@ M68KMAKE_OP(divs, 16, ., d)
 		FLAG_V = VFLAG_SET;
 		return;
 	}
-	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+	m68ki_exception_trap(M68, EXCEPTION_ZERO_DIVIDE);
 }
 
 
@@ -4435,7 +4435,7 @@ M68KMAKE_OP(divs, 16, ., .)
 		FLAG_V = VFLAG_SET;
 		return;
 	}
-	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+	m68ki_exception_trap(M68, EXCEPTION_ZERO_DIVIDE);
 }
 
 
@@ -4461,7 +4461,7 @@ M68KMAKE_OP(divu, 16, ., d)
 		FLAG_V = VFLAG_SET;
 		return;
 	}
-	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+	m68ki_exception_trap(M68, EXCEPTION_ZERO_DIVIDE);
 }
 
 
@@ -4487,7 +4487,7 @@ M68KMAKE_OP(divu, 16, ., .)
 		FLAG_V = VFLAG_SET;
 		return;
 	}
-	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+	m68ki_exception_trap(M68, EXCEPTION_ZERO_DIVIDE);
 }
 
 
@@ -4556,10 +4556,10 @@ M68KMAKE_OP(divl, 32, ., d)
 			FLAG_C = CFLAG_CLEAR;
 			return;
 		}
-		m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+		m68ki_exception_trap(M68, EXCEPTION_ZERO_DIVIDE);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 
 #else
 
@@ -4693,10 +4693,10 @@ M68KMAKE_OP(divl, 32, ., d)
 			FLAG_C = CFLAG_CLEAR;
 			return;
 		}
-		m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+		m68ki_exception_trap(M68, EXCEPTION_ZERO_DIVIDE);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 
 #endif
 }
@@ -4767,10 +4767,10 @@ M68KMAKE_OP(divl, 32, ., .)
 			FLAG_C = CFLAG_CLEAR;
 			return;
 		}
-		m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+		m68ki_exception_trap(M68, EXCEPTION_ZERO_DIVIDE);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 
 #else
 
@@ -4904,10 +4904,10 @@ M68KMAKE_OP(divl, 32, ., .)
 			FLAG_C = CFLAG_CLEAR;
 			return;
 		}
-		m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
+		m68ki_exception_trap(M68, EXCEPTION_ZERO_DIVIDE);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 
 #endif
 }
@@ -5068,7 +5068,7 @@ M68KMAKE_OP(eori, 32, ., .)
 
 M68KMAKE_OP(eori, 16, toc, .)
 {
-	m68ki_set_ccr(m68ki_get_ccr() ^ OPER_I_8());
+	m68ki_set_ccr(M68, m68ki_get_ccr() ^ OPER_I_8());
 }
 
 
@@ -5078,10 +5078,10 @@ M68KMAKE_OP(eori, 16, tos, .)
 	{
 		uint src = OPER_I_16();
 		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
-		m68ki_set_sr(m68ki_get_sr() ^ src);
+		m68ki_set_sr(M68, m68ki_get_sr() ^ src);
 		return;
 	}
-	m68ki_exception_privilege_violation();
+	m68ki_exception_privilege_violation(M68);
 }
 
 
@@ -5155,18 +5155,18 @@ M68KMAKE_OP(extb, 32, ., .)
 		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
 M68KMAKE_OP(illegal, 0, ., .)
 {
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 M68KMAKE_OP(jmp, 32, ., .)
 {
-	m68ki_jump(M68KMAKE_GET_EA_AY_32);
+	m68ki_jump(M68, M68KMAKE_GET_EA_AY_32);
 	m68ki_trace_t0();				   /* auto-disable (see m68kcpu.h) */
 	if(REG_PC == REG_PPC)
 		USE_ALL_CYCLES();
@@ -5177,8 +5177,8 @@ M68KMAKE_OP(jsr, 32, ., .)
 {
 	uint ea = M68KMAKE_GET_EA_AY_32;
 	m68ki_trace_t0();				   /* auto-disable (see m68kcpu.h) */
-	m68ki_push_32(REG_PC);
-	m68ki_jump(ea);
+	m68ki_push_32(M68, REG_PC);
+	m68ki_jump(M68, ea);
 }
 
 
@@ -5200,7 +5200,7 @@ M68KMAKE_OP(link, 16, ., .)
 {
 	uint* r_dst = &AY;
 
-	m68ki_push_32(*r_dst);
+	m68ki_push_32(M68, *r_dst);
 	*r_dst = REG_A[7];
 	REG_A[7] = MASK_OUT_ABOVE_32(REG_A[7] + MAKE_INT_16(OPER_I_16()));
 }
@@ -5215,7 +5215,7 @@ M68KMAKE_OP(link, 32, ., a7)
 		REG_A[7] = MASK_OUT_ABOVE_32(REG_A[7] + OPER_I_32());
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -5225,12 +5225,12 @@ M68KMAKE_OP(link, 32, ., .)
 	{
 		uint* r_dst = &AY;
 
-		m68ki_push_32(*r_dst);
+		m68ki_push_32(M68, *r_dst);
 		*r_dst = REG_A[7];
 		REG_A[7] = MASK_OUT_ABOVE_32(REG_A[7] + OPER_I_32());
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -6602,7 +6602,7 @@ M68KMAKE_OP(move, 16, frc, d)
 		DY = MASK_OUT_BELOW_16(DY) | m68ki_get_ccr();
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -6613,19 +6613,19 @@ M68KMAKE_OP(move, 16, frc, .)
 		m68ki_write_16(M68KMAKE_GET_EA_AY_16, m68ki_get_ccr());
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
 M68KMAKE_OP(move, 16, toc, d)
 {
-	m68ki_set_ccr(DY);
+	m68ki_set_ccr(M68, DY);
 }
 
 
 M68KMAKE_OP(move, 16, toc, .)
 {
-	m68ki_set_ccr(M68KMAKE_GET_OPER_AY_16);
+	m68ki_set_ccr(M68, M68KMAKE_GET_OPER_AY_16);
 }
 
 
@@ -6636,7 +6636,7 @@ M68KMAKE_OP(move, 16, frs, d)
 		DY = MASK_OUT_BELOW_16(DY) | m68ki_get_sr();
 		return;
 	}
-	m68ki_exception_privilege_violation();
+	m68ki_exception_privilege_violation(M68);
 }
 
 
@@ -6648,7 +6648,7 @@ M68KMAKE_OP(move, 16, frs, .)
 		m68ki_write_16(ea, m68ki_get_sr());
 		return;
 	}
-	m68ki_exception_privilege_violation();
+	m68ki_exception_privilege_violation(M68);
 }
 
 
@@ -6656,10 +6656,10 @@ M68KMAKE_OP(move, 16, tos, d)
 {
 	if(FLAG_S)
 	{
-		m68ki_set_sr(DY);
+		m68ki_set_sr(M68, DY);
 		return;
 	}
-	m68ki_exception_privilege_violation();
+	m68ki_exception_privilege_violation(M68);
 }
 
 
@@ -6669,10 +6669,10 @@ M68KMAKE_OP(move, 16, tos, .)
 	{
 		uint new_sr = M68KMAKE_GET_OPER_AY_16;
 		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
-		m68ki_set_sr(new_sr);
+		m68ki_set_sr(M68, new_sr);
 		return;
 	}
-	m68ki_exception_privilege_violation();
+	m68ki_exception_privilege_violation(M68);
 }
 
 
@@ -6683,7 +6683,7 @@ M68KMAKE_OP(move, 32, fru, .)
 		AY = REG_USP;
 		return;
 	}
-	m68ki_exception_privilege_violation();
+	m68ki_exception_privilege_violation(M68);
 }
 
 
@@ -6695,7 +6695,7 @@ M68KMAKE_OP(move, 32, tou, .)
 		REG_USP = AY;
 		return;
 	}
-	m68ki_exception_privilege_violation();
+	m68ki_exception_privilege_violation(M68);
 }
 
 
@@ -6735,7 +6735,7 @@ M68KMAKE_OP(movec, 32, cr, .)
 					REG_DA[(word2 >> 12) & 15] = REG_CAAR;
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				break;
 			case 0x803:			   /* MSP */
 				if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
@@ -6743,7 +6743,7 @@ M68KMAKE_OP(movec, 32, cr, .)
 					REG_DA[(word2 >> 12) & 15] = FLAG_M ? REG_SP : REG_MSP;
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x804:			   /* ISP */
 				if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
@@ -6751,7 +6751,7 @@ M68KMAKE_OP(movec, 32, cr, .)
 					REG_DA[(word2 >> 12) & 15] = FLAG_M ? REG_ISP : REG_SP;
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x003:				/* TC */
 				if(CPU_TYPE_IS_040_PLUS(CPU_TYPE))
@@ -6759,7 +6759,7 @@ M68KMAKE_OP(movec, 32, cr, .)
 					/* TODO */
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x004:				/* ITT0 */
 				if(CPU_TYPE_IS_040_PLUS(CPU_TYPE))
@@ -6767,7 +6767,7 @@ M68KMAKE_OP(movec, 32, cr, .)
 					/* TODO */
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x005:				/* ITT1 */
 				if(CPU_TYPE_IS_040_PLUS(CPU_TYPE))
@@ -6775,7 +6775,7 @@ M68KMAKE_OP(movec, 32, cr, .)
 					/* TODO */
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x006:				/* DTT0 */
 				if(CPU_TYPE_IS_040_PLUS(CPU_TYPE))
@@ -6783,7 +6783,7 @@ M68KMAKE_OP(movec, 32, cr, .)
 					/* TODO */
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x007:				/* DTT1 */
 				if(CPU_TYPE_IS_040_PLUS(CPU_TYPE))
@@ -6791,7 +6791,7 @@ M68KMAKE_OP(movec, 32, cr, .)
 					/* TODO */
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x805:				/* MMUSR */
 				if(CPU_TYPE_IS_040_PLUS(CPU_TYPE))
@@ -6799,7 +6799,7 @@ M68KMAKE_OP(movec, 32, cr, .)
 					/* TODO */
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x806:				/* URP */
 				if(CPU_TYPE_IS_040_PLUS(CPU_TYPE))
@@ -6807,7 +6807,7 @@ M68KMAKE_OP(movec, 32, cr, .)
 					/* TODO */
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x807:				/* SRP */
 				if(CPU_TYPE_IS_040_PLUS(CPU_TYPE))
@@ -6815,17 +6815,17 @@ M68KMAKE_OP(movec, 32, cr, .)
 					/* TODO */
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			default:
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			}
 		}
-		m68ki_exception_privilege_violation();
+		m68ki_exception_privilege_violation(M68);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -6865,7 +6865,7 @@ M68KMAKE_OP(movec, 32, rc, .)
 					}
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x800:			   /* USP */
 				REG_USP = REG_DA[(word2 >> 12) & 15];
@@ -6879,7 +6879,7 @@ M68KMAKE_OP(movec, 32, rc, .)
 					REG_CAAR = REG_DA[(word2 >> 12) & 15];
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x803:			   /* MSP */
 				if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
@@ -6893,7 +6893,7 @@ M68KMAKE_OP(movec, 32, rc, .)
 					REG_SP = REG_DA[(word2 >> 12) & 15];
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x804:			   /* ISP */
 				if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
@@ -6906,7 +6906,7 @@ M68KMAKE_OP(movec, 32, rc, .)
 					REG_ISP = REG_DA[(word2 >> 12) & 15];
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x003:			/* TC */
 				if (CPU_TYPE_IS_040_PLUS(CPU_TYPE))
@@ -6914,7 +6914,7 @@ M68KMAKE_OP(movec, 32, rc, .)
 					/* TODO */
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x004:			/* ITT0 */
 				if (CPU_TYPE_IS_040_PLUS(CPU_TYPE))
@@ -6922,7 +6922,7 @@ M68KMAKE_OP(movec, 32, rc, .)
 					/* TODO */
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x005:			/* ITT1 */
 				if (CPU_TYPE_IS_040_PLUS(CPU_TYPE))
@@ -6930,7 +6930,7 @@ M68KMAKE_OP(movec, 32, rc, .)
 					/* TODO */
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x006:			/* DTT0 */
 				if (CPU_TYPE_IS_040_PLUS(CPU_TYPE))
@@ -6938,7 +6938,7 @@ M68KMAKE_OP(movec, 32, rc, .)
 					/* TODO */
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x007:			/* DTT1 */
 				if (CPU_TYPE_IS_040_PLUS(CPU_TYPE))
@@ -6946,7 +6946,7 @@ M68KMAKE_OP(movec, 32, rc, .)
 					/* TODO */
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x805:			/* MMUSR */
 				if (CPU_TYPE_IS_040_PLUS(CPU_TYPE))
@@ -6954,7 +6954,7 @@ M68KMAKE_OP(movec, 32, rc, .)
 					/* TODO */
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x806:			/* URP */
 				if (CPU_TYPE_IS_040_PLUS(CPU_TYPE))
@@ -6962,7 +6962,7 @@ M68KMAKE_OP(movec, 32, rc, .)
 					/* TODO */
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			case 0x807:			/* SRP */
 				if (CPU_TYPE_IS_040_PLUS(CPU_TYPE))
@@ -6970,17 +6970,17 @@ M68KMAKE_OP(movec, 32, rc, .)
 					/* TODO */
 					return;
 				}
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			default:
-				m68ki_exception_illegal();
+				m68ki_exception_illegal(M68);
 				return;
 			}
 		}
-		m68ki_exception_privilege_violation();
+		m68ki_exception_privilege_violation(M68);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -7269,26 +7269,26 @@ M68KMAKE_OP(moves, 8, ., .)
 			m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
 			if(BIT_B(word2))		   /* Register to memory */
 			{
-				m68ki_write_8_fc(ea, REG_DFC, MASK_OUT_ABOVE_8(REG_DA[(word2 >> 12) & 15]));
+				m68ki_write_8_fc(M68, ea, REG_DFC, MASK_OUT_ABOVE_8(REG_DA[(word2 >> 12) & 15]));
 				return;
 			}
 			if(BIT_F(word2))		   /* Memory to address register */
 			{
-				REG_A[(word2 >> 12) & 7] = MAKE_INT_8(m68ki_read_8_fc(ea, REG_SFC));
+				REG_A[(word2 >> 12) & 7] = MAKE_INT_8(m68ki_read_8_fc(M68, ea, REG_SFC));
 				if(CPU_TYPE_IS_020_VARIANT(CPU_TYPE))
 					USE_CYCLES(2);
 				return;
 			}
 			/* Memory to data register */
-			REG_D[(word2 >> 12) & 7] = MASK_OUT_BELOW_8(REG_D[(word2 >> 12) & 7]) | m68ki_read_8_fc(ea, REG_SFC);
+			REG_D[(word2 >> 12) & 7] = MASK_OUT_BELOW_8(REG_D[(word2 >> 12) & 7]) | m68ki_read_8_fc(M68, ea, REG_SFC);
 			if(CPU_TYPE_IS_020_VARIANT(CPU_TYPE))
 				USE_CYCLES(2);
 			return;
 		}
-		m68ki_exception_privilege_violation();
+		m68ki_exception_privilege_violation(M68);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -7304,26 +7304,26 @@ M68KMAKE_OP(moves, 16, ., .)
 			m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
 			if(BIT_B(word2))		   /* Register to memory */
 			{
-				m68ki_write_16_fc(ea, REG_DFC, MASK_OUT_ABOVE_16(REG_DA[(word2 >> 12) & 15]));
+				m68ki_write_16_fc(M68, ea, REG_DFC, MASK_OUT_ABOVE_16(REG_DA[(word2 >> 12) & 15]));
 				return;
 			}
 			if(BIT_F(word2))		   /* Memory to address register */
 			{
-				REG_A[(word2 >> 12) & 7] = MAKE_INT_16(m68ki_read_16_fc(ea, REG_SFC));
+				REG_A[(word2 >> 12) & 7] = MAKE_INT_16(m68ki_read_16_fc(M68, ea, REG_SFC));
 				if(CPU_TYPE_IS_020_VARIANT(CPU_TYPE))
 					USE_CYCLES(2);
 				return;
 			}
 			/* Memory to data register */
-			REG_D[(word2 >> 12) & 7] = MASK_OUT_BELOW_16(REG_D[(word2 >> 12) & 7]) | m68ki_read_16_fc(ea, REG_SFC);
+			REG_D[(word2 >> 12) & 7] = MASK_OUT_BELOW_16(REG_D[(word2 >> 12) & 7]) | m68ki_read_16_fc(M68, ea, REG_SFC);
 			if(CPU_TYPE_IS_020_VARIANT(CPU_TYPE))
 				USE_CYCLES(2);
 			return;
 		}
-		m68ki_exception_privilege_violation();
+		m68ki_exception_privilege_violation(M68);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -7339,21 +7339,21 @@ M68KMAKE_OP(moves, 32, ., .)
 			m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
 			if(BIT_B(word2))		   /* Register to memory */
 			{
-				m68ki_write_32_fc(ea, REG_DFC, REG_DA[(word2 >> 12) & 15]);
+				m68ki_write_32_fc(M68, ea, REG_DFC, REG_DA[(word2 >> 12) & 15]);
 				if(CPU_TYPE_IS_020_VARIANT(CPU_TYPE))
 					USE_CYCLES(2);
 				return;
 			}
 			/* Memory to register */
-			REG_DA[(word2 >> 12) & 15] = m68ki_read_32_fc(ea, REG_SFC);
+			REG_DA[(word2 >> 12) & 15] = m68ki_read_32_fc(M68, ea, REG_SFC);
 			if(CPU_TYPE_IS_020_VARIANT(CPU_TYPE))
 				USE_CYCLES(2);
 			return;
 		}
-		m68ki_exception_privilege_violation();
+		m68ki_exception_privilege_violation(M68);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -7532,7 +7532,7 @@ M68KMAKE_OP(mull, 32, ., d)
 		REG_D[(word2 >> 12) & 7] = MASK_OUT_ABOVE_32(res);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 
 #else
 
@@ -7602,7 +7602,7 @@ M68KMAKE_OP(mull, 32, ., d)
 			FLAG_V = (hi != 0) << 7;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 
 #endif
 }
@@ -7656,7 +7656,7 @@ M68KMAKE_OP(mull, 32, ., .)
 		REG_D[(word2 >> 12) & 7] = MASK_OUT_ABOVE_32(res);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 
 #else
 
@@ -7726,7 +7726,7 @@ M68KMAKE_OP(mull, 32, ., .)
 			FLAG_V = (hi != 0) << 7;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 
 #endif
 }
@@ -8260,7 +8260,7 @@ M68KMAKE_OP(ori, 32, ., .)
 
 M68KMAKE_OP(ori, 16, toc, .)
 {
-	m68ki_set_ccr(m68ki_get_ccr() | OPER_I_8());
+	m68ki_set_ccr(M68, m68ki_get_ccr() | OPER_I_8());
 }
 
 
@@ -8270,10 +8270,10 @@ M68KMAKE_OP(ori, 16, tos, .)
 	{
 		uint src = OPER_I_16();
 		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
-		m68ki_set_sr(m68ki_get_sr() | src);
+		m68ki_set_sr(M68, m68ki_get_sr() | src);
 		return;
 	}
-	m68ki_exception_privilege_violation();
+	m68ki_exception_privilege_violation(M68);
 }
 
 
@@ -8288,7 +8288,7 @@ M68KMAKE_OP(pack, 16, rr, .)
 		*r_dst = MASK_OUT_BELOW_8(*r_dst) | ((src >> 4) & 0x00f0) | (src & 0x000f);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -8305,7 +8305,7 @@ M68KMAKE_OP(pack, 16, mm, ax7)
 		m68ki_write_8(EA_A7_PD_8(), ((src >> 4) & 0x00f0) | (src & 0x000f));
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -8322,7 +8322,7 @@ M68KMAKE_OP(pack, 16, mm, ay7)
 		m68ki_write_8(EA_AX_PD_8(), ((src >> 4) & 0x00f0) | (src & 0x000f));
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -8338,7 +8338,7 @@ M68KMAKE_OP(pack, 16, mm, axy7)
 		m68ki_write_8(EA_A7_PD_8(), ((src >> 4) & 0x00f0) | (src & 0x000f));
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -8355,7 +8355,7 @@ M68KMAKE_OP(pack, 16, mm, .)
 		m68ki_write_8(EA_AX_PD_8(), ((src >> 4) & 0x00f0) | (src & 0x000f));
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -8363,7 +8363,7 @@ M68KMAKE_OP(pea, 32, ., .)
 {
 	uint ea = M68KMAKE_GET_EA_AY_32;
 
-	m68ki_push_32(ea);
+	m68ki_push_32(M68, ea);
 }
 
 M68KMAKE_OP(pflush, 32, ., .)
@@ -8373,18 +8373,18 @@ M68KMAKE_OP(pflush, 32, ., .)
 		fprintf(stderr,"68040: unhandled PFLUSH\n");
 		return;
 	}
-	m68ki_exception_1111();
+	m68ki_exception_1111(M68);
 }
 
 M68KMAKE_OP(pmmu, 32, ., .)
 {
 	if ((CPU_TYPE_IS_EC020_PLUS(CPU_TYPE)) && (HAS_PMMU))
 	{
-		m68881_mmu_ops();
+		m68881_mmu_ops(M68);
 	}
 	else
 	{
-		m68ki_exception_1111();
+		m68ki_exception_1111(M68);
 	}
 }
 
@@ -8396,7 +8396,7 @@ M68KMAKE_OP(reset, 0, ., .)
 		USE_CYCLES(CYC_RESET);
 		return;
 	}
-	m68ki_exception_privilege_violation();
+	m68ki_exception_privilege_violation(M68);
 }
 
 
@@ -9178,14 +9178,14 @@ M68KMAKE_OP(rtd, 32, ., .)
 {
 	if(CPU_TYPE_IS_010_PLUS(CPU_TYPE))
 	{
-		uint new_pc = m68ki_pull_32();
+		uint new_pc = m68ki_pull_32(M68);
 
 		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
 		REG_A[7] = MASK_OUT_ABOVE_32(REG_A[7] + MAKE_INT_16(OPER_I_16()));
-		m68ki_jump(new_pc);
+		m68ki_jump(M68, new_pc);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -9202,10 +9202,10 @@ M68KMAKE_OP(rte, 32, ., .)
 
 		if(CPU_TYPE_IS_000(CPU_TYPE))
 		{
-			new_sr = m68ki_pull_16();
-			new_pc = m68ki_pull_32();
-			m68ki_jump(new_pc);
-			m68ki_set_sr(new_sr);
+			new_sr = m68ki_pull_16(M68);
+			new_pc = m68ki_pull_32(M68);
+			m68ki_jump(M68, new_pc);
+			m68ki_set_sr(M68, new_sr);
 
 			CPU_INSTR_MODE = INSTRUCTION_YES;
 			CPU_RUN_MODE = RUN_MODE_NORMAL;
@@ -9218,37 +9218,37 @@ M68KMAKE_OP(rte, 32, ., .)
 			format_word = m68ki_read_16(REG_A[7]+6) >> 12;
 			if(format_word == 0)
 			{
-				new_sr = m68ki_pull_16();
-				new_pc = m68ki_pull_32();
-				m68ki_fake_pull_16();	/* format word */
-				m68ki_jump(new_pc);
-				m68ki_set_sr(new_sr);
+				new_sr = m68ki_pull_16(M68);
+				new_pc = m68ki_pull_32(M68);
+				m68ki_fake_pull_16(M68);	/* format word */
+				m68ki_jump(M68, new_pc);
+				m68ki_set_sr(M68, new_sr);
 				CPU_INSTR_MODE = INSTRUCTION_YES;
 				CPU_RUN_MODE = RUN_MODE_NORMAL;
 				return;
 			} else if (format_word == 8) {
 				/* Format 8 stack frame -- 68010 only. 29 word bus/address error */
-				new_sr = m68ki_pull_16();
-				new_pc = m68ki_pull_32();
-				m68ki_fake_pull_16();	/* format word */
-				m68ki_fake_pull_16();	/* special status word */
-				m68ki_fake_pull_32();	/* fault address */
-				m68ki_fake_pull_16();	/* unused/reserved */
-				m68ki_fake_pull_16();	/* data output buffer */
-				m68ki_fake_pull_16();	/* unused/reserved */
-				m68ki_fake_pull_16();	/* data input buffer */
-				m68ki_fake_pull_16();	/* unused/reserved */
-				m68ki_fake_pull_16();	/* instruction input buffer */
-				m68ki_fake_pull_32();	/* internal information, 16 words */
-				m68ki_fake_pull_32();	/* (actually, we use 8 DWORDs) */
-				m68ki_fake_pull_32();
-				m68ki_fake_pull_32();
-				m68ki_fake_pull_32();
-				m68ki_fake_pull_32();
-				m68ki_fake_pull_32();
-				m68ki_fake_pull_32();
-				m68ki_jump(new_pc);
-				m68ki_set_sr(new_sr);
+				new_sr = m68ki_pull_16(M68);
+				new_pc = m68ki_pull_32(M68);
+				m68ki_fake_pull_16(M68);	/* format word */
+				m68ki_fake_pull_16(M68);	/* special status word */
+				m68ki_fake_pull_32(M68);	/* fault address */
+				m68ki_fake_pull_16(M68);	/* unused/reserved */
+				m68ki_fake_pull_16(M68);	/* data output buffer */
+				m68ki_fake_pull_16(M68);	/* unused/reserved */
+				m68ki_fake_pull_16(M68);	/* data input buffer */
+				m68ki_fake_pull_16(M68);	/* unused/reserved */
+				m68ki_fake_pull_16(M68);	/* instruction input buffer */
+				m68ki_fake_pull_32(M68);	/* internal information, 16 words */
+				m68ki_fake_pull_32(M68);	/* (actually, we use 8 DWORDs) */
+				m68ki_fake_pull_32(M68);
+				m68ki_fake_pull_32(M68);
+				m68ki_fake_pull_32(M68);
+				m68ki_fake_pull_32(M68);
+				m68ki_fake_pull_32(M68);
+				m68ki_fake_pull_32(M68);
+				m68ki_jump(M68, new_pc);
+				m68ki_set_sr(M68, new_sr);
 				CPU_INSTR_MODE = INSTRUCTION_YES;
 				CPU_RUN_MODE = RUN_MODE_NORMAL;
 				return;
@@ -9256,7 +9256,7 @@ M68KMAKE_OP(rte, 32, ., .)
 			CPU_INSTR_MODE = INSTRUCTION_YES;
 			CPU_RUN_MODE = RUN_MODE_NORMAL;
 			/* Not handling other exception types (9) */
-			m68ki_exception_format_error();
+			m68ki_exception_format_error(M68);
 			return;
 		}
 
@@ -9266,27 +9266,27 @@ rte_loop:
 		switch(format_word)
 		{
 			case 0: /* Normal */
-				new_sr = m68ki_pull_16();
-				new_pc = m68ki_pull_32();
-				m68ki_fake_pull_16();	/* format word */
-				m68ki_jump(new_pc);
-				m68ki_set_sr(new_sr);
+				new_sr = m68ki_pull_16(M68);
+				new_pc = m68ki_pull_32(M68);
+				m68ki_fake_pull_16(M68);	/* format word */
+				m68ki_jump(M68, new_pc);
+				m68ki_set_sr(M68, new_sr);
 				CPU_INSTR_MODE = INSTRUCTION_YES;
 				CPU_RUN_MODE = RUN_MODE_NORMAL;
 				return;
 			case 1: /* Throwaway */
-				new_sr = m68ki_pull_16();
-				m68ki_fake_pull_32();	/* program counter */
-				m68ki_fake_pull_16();	/* format word */
-				m68ki_set_sr_noint(new_sr);
+				new_sr = m68ki_pull_16(M68);
+				m68ki_fake_pull_32(M68);	/* program counter */
+				m68ki_fake_pull_16(M68);	/* format word */
+				m68ki_set_sr_noint(M68, new_sr);
 				goto rte_loop;
 			case 2: /* Trap */
-				new_sr = m68ki_pull_16();
-				new_pc = m68ki_pull_32();
-				m68ki_fake_pull_16();	/* format word */
-				m68ki_fake_pull_32();	/* address */
-				m68ki_jump(new_pc);
-				m68ki_set_sr(new_sr);
+				new_sr = m68ki_pull_16(M68);
+				new_pc = m68ki_pull_32(M68);
+				m68ki_fake_pull_16(M68);	/* format word */
+				m68ki_fake_pull_32(M68);	/* address */
+				m68ki_jump(M68, new_pc);
+				m68ki_set_sr(M68, new_sr);
 				CPU_INSTR_MODE = INSTRUCTION_YES;
 				CPU_RUN_MODE = RUN_MODE_NORMAL;
 				return;
@@ -9294,10 +9294,10 @@ rte_loop:
 		/* Not handling long or short bus fault */
 		CPU_INSTR_MODE = INSTRUCTION_YES;
 		CPU_RUN_MODE = RUN_MODE_NORMAL;
-		m68ki_exception_format_error();
+		m68ki_exception_format_error(M68);
 		return;
 	}
-	m68ki_exception_privilege_violation();
+	m68ki_exception_privilege_violation(M68);
 }
 
 
@@ -9311,22 +9311,22 @@ M68KMAKE_OP(rtm, 32, ., .)
 					 m68k_disassemble_quick(ADDRESS_68K(REG_PC - 2))));
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
 M68KMAKE_OP(rtr, 32, ., .)
 {
 	m68ki_trace_t0();				   /* auto-disable (see m68kcpu.h) */
-	m68ki_set_ccr(m68ki_pull_16());
-	m68ki_jump(m68ki_pull_32());
+	m68ki_set_ccr(M68, m68ki_pull_16(M68));
+	m68ki_jump(M68, m68ki_pull_32(M68));
 }
 
 
 M68KMAKE_OP(rts, 32, ., .)
 {
 	m68ki_trace_t0();				   /* auto-disable (see m68kcpu.h) */
-	m68ki_jump(m68ki_pull_32());
+	m68ki_jump(M68, m68ki_pull_32(M68));
 }
 
 
@@ -9358,7 +9358,7 @@ M68KMAKE_OP(sbcd, 8, rr, .)
 
 M68KMAKE_OP(sbcd, 8, mm, ax7)
 {
-	uint src = OPER_AY_PD_8();
+	uint src = OPER_AY_PD_8(M68);
 	uint ea  = EA_A7_PD_8();
 	uint dst = m68ki_read_8(ea);
 	uint res = LOW_NIBBLE(dst) - LOW_NIBBLE(src) - XFLAG_AS_1();
@@ -9384,7 +9384,7 @@ M68KMAKE_OP(sbcd, 8, mm, ax7)
 
 M68KMAKE_OP(sbcd, 8, mm, ay7)
 {
-	uint src = OPER_A7_PD_8();
+	uint src = OPER_A7_PD_8(M68);
 	uint ea  = EA_AX_PD_8();
 	uint dst = m68ki_read_8(ea);
 	uint res = LOW_NIBBLE(dst) - LOW_NIBBLE(src) - XFLAG_AS_1();
@@ -9410,7 +9410,7 @@ M68KMAKE_OP(sbcd, 8, mm, ay7)
 
 M68KMAKE_OP(sbcd, 8, mm, axy7)
 {
-	uint src = OPER_A7_PD_8();
+	uint src = OPER_A7_PD_8(M68);
 	uint ea  = EA_A7_PD_8();
 	uint dst = m68ki_read_8(ea);
 	uint res = LOW_NIBBLE(dst) - LOW_NIBBLE(src) - XFLAG_AS_1();
@@ -9436,7 +9436,7 @@ M68KMAKE_OP(sbcd, 8, mm, axy7)
 
 M68KMAKE_OP(sbcd, 8, mm, .)
 {
-	uint src = OPER_AY_PD_8();
+	uint src = OPER_AY_PD_8(M68);
 	uint ea  = EA_AX_PD_8();
 	uint dst = m68ki_read_8(ea);
 	uint res = LOW_NIBBLE(dst) - LOW_NIBBLE(src) - XFLAG_AS_1();
@@ -9509,14 +9509,14 @@ M68KMAKE_OP(stop, 0, ., .)
 		uint new_sr = OPER_I_16();
 		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
 		CPU_STOPPED |= STOP_LEVEL_STOP;
-		m68ki_set_sr(new_sr);
-		if(m68ki_remaining_cycles >= CYC_INSTRUCTION[REG_IR])
-			m68ki_remaining_cycles = CYC_INSTRUCTION[REG_IR];
+		m68ki_set_sr(M68, new_sr);
+		if(M68->remaining_cycles >= CYC_INSTRUCTION[REG_IR])
+			M68->remaining_cycles = CYC_INSTRUCTION[REG_IR];
 		else
 			USE_ALL_CYCLES();
 		return;
 	}
-	m68ki_exception_privilege_violation();
+	m68ki_exception_privilege_violation(M68);
 }
 
 
@@ -10010,7 +10010,7 @@ M68KMAKE_OP(subx, 32, rr, .)
 
 M68KMAKE_OP(subx, 8, mm, ax7)
 {
-	uint src = OPER_AY_PD_8();
+	uint src = OPER_AY_PD_8(M68);
 	uint ea  = EA_A7_PD_8();
 	uint dst = m68ki_read_8(ea);
 	uint res = dst - src - XFLAG_AS_1();
@@ -10028,7 +10028,7 @@ M68KMAKE_OP(subx, 8, mm, ax7)
 
 M68KMAKE_OP(subx, 8, mm, ay7)
 {
-	uint src = OPER_A7_PD_8();
+	uint src = OPER_A7_PD_8(M68);
 	uint ea  = EA_AX_PD_8();
 	uint dst = m68ki_read_8(ea);
 	uint res = dst - src - XFLAG_AS_1();
@@ -10046,7 +10046,7 @@ M68KMAKE_OP(subx, 8, mm, ay7)
 
 M68KMAKE_OP(subx, 8, mm, axy7)
 {
-	uint src = OPER_A7_PD_8();
+	uint src = OPER_A7_PD_8(M68);
 	uint ea  = EA_A7_PD_8();
 	uint dst = m68ki_read_8(ea);
 	uint res = dst - src - XFLAG_AS_1();
@@ -10064,7 +10064,7 @@ M68KMAKE_OP(subx, 8, mm, axy7)
 
 M68KMAKE_OP(subx, 8, mm, .)
 {
-	uint src = OPER_AY_PD_8();
+	uint src = OPER_AY_PD_8(M68);
 	uint ea  = EA_AX_PD_8();
 	uint dst = m68ki_read_8(ea);
 	uint res = dst - src - XFLAG_AS_1();
@@ -10082,7 +10082,7 @@ M68KMAKE_OP(subx, 8, mm, .)
 
 M68KMAKE_OP(subx, 16, mm, .)
 {
-	uint src = OPER_AY_PD_16();
+	uint src = OPER_AY_PD_16(M68);
 	uint ea  = EA_AX_PD_16();
 	uint dst = m68ki_read_16(ea);
 	uint res = dst - src - XFLAG_AS_1();
@@ -10100,7 +10100,7 @@ M68KMAKE_OP(subx, 16, mm, .)
 
 M68KMAKE_OP(subx, 32, mm, .)
 {
-	uint src = OPER_AY_PD_32();
+	uint src = OPER_AY_PD_32(M68);
 	uint ea  = EA_AX_PD_32();
 	uint dst = m68ki_read_32(ea);
 	uint res = dst - src - XFLAG_AS_1();
@@ -10166,7 +10166,7 @@ M68KMAKE_OP(tas, 8, ., .)
 M68KMAKE_OP(trap, 0, ., .)
 {
 	/* Trap#n stacks exception frame type 0 */
-	m68ki_exception_trapN(EXCEPTION_TRAP_BASE + (REG_IR & 0xf));	/* HJB 990403 */
+	m68ki_exception_trapN(M68, EXCEPTION_TRAP_BASE + (REG_IR & 0xf));	/* HJB 990403 */
 }
 
 
@@ -10174,10 +10174,10 @@ M68KMAKE_OP(trapt, 0, ., .)
 {
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
-		m68ki_exception_trap(EXCEPTION_TRAPV);	/* HJB 990403 */
+		m68ki_exception_trap(M68, EXCEPTION_TRAPV);	/* HJB 990403 */
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10186,10 +10186,10 @@ M68KMAKE_OP(trapt, 16, ., .)
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
         REG_PC += 2; // JFF else stackframe & return addresses are incorrect
-		m68ki_exception_trap(EXCEPTION_TRAPV);	/* HJB 990403 */
+		m68ki_exception_trap(M68, EXCEPTION_TRAPV);	/* HJB 990403 */
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10198,10 +10198,10 @@ M68KMAKE_OP(trapt, 32, ., .)
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
         REG_PC += 4; // JFF else stackframe & return addresses are incorrect
-		m68ki_exception_trap(EXCEPTION_TRAPV);	/* HJB 990403 */
+		m68ki_exception_trap(M68, EXCEPTION_TRAPV);	/* HJB 990403 */
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10211,7 +10211,7 @@ M68KMAKE_OP(trapf, 0, ., .)
 	{
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10222,7 +10222,7 @@ M68KMAKE_OP(trapf, 16, ., .)
 		REG_PC += 2;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10233,7 +10233,7 @@ M68KMAKE_OP(trapf, 32, ., .)
 		REG_PC += 4;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10242,10 +10242,10 @@ M68KMAKE_OP(trapcc, 0, ., .)
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
 		if(M68KMAKE_CC)
-			m68ki_exception_trap(EXCEPTION_TRAPV);	/* HJB 990403 */
+			m68ki_exception_trap(M68, EXCEPTION_TRAPV);	/* HJB 990403 */
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10256,13 +10256,13 @@ M68KMAKE_OP(trapcc, 16, ., .)
      	REG_PC += 2;  /* JFF increase before or 1) stackframe is incorrect 2) RTE address is wrong if trap is taken */
 		if(M68KMAKE_CC)
 		{
-			m68ki_exception_trap(EXCEPTION_TRAPV);	/* HJB 990403 */
+			m68ki_exception_trap(M68, EXCEPTION_TRAPV);	/* HJB 990403 */
 			return;
 		}
 
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10273,12 +10273,12 @@ M68KMAKE_OP(trapcc, 32, ., .)
 		REG_PC += 4;  /* JFF increase before or 1) stackframe is incorrect 2) RTE address is wrong if trap is taken */
 		if(M68KMAKE_CC)
 		{
-			m68ki_exception_trap(EXCEPTION_TRAPV);	/* HJB 990403 */
+			m68ki_exception_trap(M68, EXCEPTION_TRAPV);	/* HJB 990403 */
 			return;
 		}
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10288,7 +10288,7 @@ M68KMAKE_OP(trapv, 0, ., .)
 	{
 		return;
 	}
-	m68ki_exception_trap(EXCEPTION_TRAPV);  /* HJB 990403 */
+	m68ki_exception_trap(M68, EXCEPTION_TRAPV);  /* HJB 990403 */
 }
 
 
@@ -10318,7 +10318,7 @@ M68KMAKE_OP(tst, 8, ., pcdi)
 {
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
-		uint res = OPER_PCDI_8();
+		uint res = OPER_PCDI_8(M68);
 
 		FLAG_N = NFLAG_8(res);
 		FLAG_Z = res;
@@ -10326,7 +10326,7 @@ M68KMAKE_OP(tst, 8, ., pcdi)
 		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10334,7 +10334,7 @@ M68KMAKE_OP(tst, 8, ., pcix)
 {
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
-		uint res = OPER_PCIX_8();
+		uint res = OPER_PCIX_8(M68);
 
 		FLAG_N = NFLAG_8(res);
 		FLAG_Z = res;
@@ -10342,7 +10342,7 @@ M68KMAKE_OP(tst, 8, ., pcix)
 		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10358,7 +10358,7 @@ M68KMAKE_OP(tst, 8, ., i)
 		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10385,7 +10385,7 @@ M68KMAKE_OP(tst, 16, ., a)
 		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10404,7 +10404,7 @@ M68KMAKE_OP(tst, 16, ., pcdi)
 {
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
-		uint res = OPER_PCDI_16();
+		uint res = OPER_PCDI_16(M68);
 
 		FLAG_N = NFLAG_16(res);
 		FLAG_Z = res;
@@ -10412,7 +10412,7 @@ M68KMAKE_OP(tst, 16, ., pcdi)
 		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10420,7 +10420,7 @@ M68KMAKE_OP(tst, 16, ., pcix)
 {
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
-		uint res = OPER_PCIX_16();
+		uint res = OPER_PCIX_16(M68);
 
 		FLAG_N = NFLAG_16(res);
 		FLAG_Z = res;
@@ -10428,7 +10428,7 @@ M68KMAKE_OP(tst, 16, ., pcix)
 		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10444,7 +10444,7 @@ M68KMAKE_OP(tst, 16, ., i)
 		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10471,7 +10471,7 @@ M68KMAKE_OP(tst, 32, ., a)
 		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10490,7 +10490,7 @@ M68KMAKE_OP(tst, 32, ., pcdi)
 {
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
-		uint res = OPER_PCDI_32();
+		uint res = OPER_PCDI_32(M68);
 
 		FLAG_N = NFLAG_32(res);
 		FLAG_Z = res;
@@ -10498,7 +10498,7 @@ M68KMAKE_OP(tst, 32, ., pcdi)
 		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10506,7 +10506,7 @@ M68KMAKE_OP(tst, 32, ., pcix)
 {
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
-		uint res = OPER_PCIX_32();
+		uint res = OPER_PCIX_32(M68);
 
 		FLAG_N = NFLAG_32(res);
 		FLAG_Z = res;
@@ -10514,7 +10514,7 @@ M68KMAKE_OP(tst, 32, ., pcix)
 		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10530,7 +10530,7 @@ M68KMAKE_OP(tst, 32, ., i)
 		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10545,7 +10545,7 @@ M68KMAKE_OP(unlk, 32, ., .)
 	uint* r_dst = &AY;
 
 	REG_A[7] = *r_dst;
-	*r_dst = m68ki_pull_32();
+	*r_dst = m68ki_pull_32(M68);
 }
 
 
@@ -10560,7 +10560,7 @@ M68KMAKE_OP(unpk, 16, rr, .)
 		*r_dst = MASK_OUT_BELOW_16(*r_dst) | (((((src << 4) & 0x0f00) | (src & 0x000f)) + OPER_I_16()) & 0xffff);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10569,7 +10569,7 @@ M68KMAKE_OP(unpk, 16, mm, ax7)
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
 		/* Note: AX and AY are reversed in Motorola's docs */
-		uint src = OPER_AY_PD_8();
+		uint src = OPER_AY_PD_8(M68);
 		uint ea_dst;
 
 		src = (((src << 4) & 0x0f00) | (src & 0x000f)) + OPER_I_16();
@@ -10579,7 +10579,7 @@ M68KMAKE_OP(unpk, 16, mm, ax7)
 		m68ki_write_8(ea_dst, src & 0xff);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10588,7 +10588,7 @@ M68KMAKE_OP(unpk, 16, mm, ay7)
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
 		/* Note: AX and AY are reversed in Motorola's docs */
-		uint src = OPER_A7_PD_8();
+		uint src = OPER_A7_PD_8(M68);
 		uint ea_dst;
 
 		src = (((src << 4) & 0x0f00) | (src & 0x000f)) + OPER_I_16();
@@ -10598,7 +10598,7 @@ M68KMAKE_OP(unpk, 16, mm, ay7)
 		m68ki_write_8(ea_dst, src & 0xff);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10606,7 +10606,7 @@ M68KMAKE_OP(unpk, 16, mm, axy7)
 {
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
-		uint src = OPER_A7_PD_8();
+		uint src = OPER_A7_PD_8(M68);
 		uint ea_dst;
 
 		src = (((src << 4) & 0x0f00) | (src & 0x000f)) + OPER_I_16();
@@ -10616,7 +10616,7 @@ M68KMAKE_OP(unpk, 16, mm, axy7)
 		m68ki_write_8(ea_dst, src & 0xff);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 
@@ -10625,7 +10625,7 @@ M68KMAKE_OP(unpk, 16, mm, .)
 	if(CPU_TYPE_IS_EC020_PLUS(CPU_TYPE))
 	{
 		/* Note: AX and AY are reversed in Motorola's docs */
-		uint src = OPER_AY_PD_8();
+		uint src = OPER_AY_PD_8(M68);
 		uint ea_dst;
 
 		src = (((src << 4) & 0x0f00) | (src & 0x000f)) + OPER_I_16();
@@ -10635,7 +10635,7 @@ M68KMAKE_OP(unpk, 16, mm, .)
 		m68ki_write_8(ea_dst, src & 0xff);
 		return;
 	}
-	m68ki_exception_illegal();
+	m68ki_exception_illegal(M68);
 }
 
 

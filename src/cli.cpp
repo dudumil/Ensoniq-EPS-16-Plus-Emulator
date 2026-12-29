@@ -102,12 +102,12 @@ int main(int argc, char **argv) {
     if (const char *e = getenv("EPS_RING")) {   // dump the last instructions when PC enters [lo,hi]
         static uint32_t lo, hi; sscanf(e, "%x:%x", &lo, &hi);
         static uint32_t ring[256]; static int rp = 0; static bool done = false;
-        m.on_instr = [](uint32_t pc) {
+        m.on_instr = [&m](uint32_t pc) {
             ring[rp++ & 255] = pc;
             if (!done && pc >= lo && pc <= hi) {
                 done = true;
                 for (int i = 0; i < 256; i++) { uint32_t p = ring[(rp + i) & 255]; char b[128]; m68k_disassemble(b, p, M68K_CPU_TYPE_68000); fprintf(stderr, "%06x %s\n", p, b); }
-                fprintf(stderr, "D0=%08x D1=%08x A0=%08x A1=%08x A7=%08x SR=%04x\n", m68k_get_reg(NULL, M68K_REG_D0), m68k_get_reg(NULL, M68K_REG_D1), m68k_get_reg(NULL, M68K_REG_A0), m68k_get_reg(NULL, M68K_REG_A1), m68k_get_reg(NULL, M68K_REG_A7), m68k_get_reg(NULL, M68K_REG_SR));
+                fprintf(stderr, "D0=%08x D1=%08x A0=%08x A1=%08x A7=%08x SR=%04x\n", m68k_get_reg(m.cpu68, M68K_REG_D0), m68k_get_reg(m.cpu68, M68K_REG_D1), m68k_get_reg(m.cpu68, M68K_REG_A0), m68k_get_reg(m.cpu68, M68K_REG_A1), m68k_get_reg(m.cpu68, M68K_REG_A7), m68k_get_reg(m.cpu68, M68K_REG_SR));
             }
         };
     }
@@ -115,19 +115,19 @@ int main(int argc, char **argv) {
         static uint32_t op; static int skip = 0; sscanf(e, "%x", &op);
         if (const char *k = getenv("EPS_RING_SKIP")) skip = atoi(k);
         static uint32_t ring[400]; static int rp = 0; static bool done = false; static Eps16 *mm; mm = &m;
-        m.on_instr = [](uint32_t pc) {
+        m.on_instr = [&m](uint32_t pc) {
             ring[rp++ % 400] = pc;
             if (!done && mm->read(pc, 2) == op && skip-- <= 0) {
                 done = true;
                 for (int i = 0; i < 400; i++) { uint32_t p = ring[(rp + i) % 400]; char b[128]; m68k_disassemble(b, p, M68K_CPU_TYPE_68000); fprintf(stderr, "%06x %s\n", p, b); }
-                fprintf(stderr, "D0=%08x D1=%08x D2=%08x A0=%08x A1=%08x A7=%08x SR=%04x\n", m68k_get_reg(NULL, M68K_REG_D0), m68k_get_reg(NULL, M68K_REG_D1), m68k_get_reg(NULL, M68K_REG_D2), m68k_get_reg(NULL, M68K_REG_A0), m68k_get_reg(NULL, M68K_REG_A1), m68k_get_reg(NULL, M68K_REG_A7), m68k_get_reg(NULL, M68K_REG_SR));
+                fprintf(stderr, "D0=%08x D1=%08x D2=%08x A0=%08x A1=%08x A7=%08x SR=%04x\n", m68k_get_reg(m.cpu68, M68K_REG_D0), m68k_get_reg(m.cpu68, M68K_REG_D1), m68k_get_reg(m.cpu68, M68K_REG_D2), m68k_get_reg(m.cpu68, M68K_REG_A0), m68k_get_reg(m.cpu68, M68K_REG_A1), m68k_get_reg(m.cpu68, M68K_REG_A7), m68k_get_reg(m.cpu68, M68K_REG_SR));
             }
         };
     }
     if (const char *e = getenv("EPS_FLOW")) {   // log jump targets (non-sequential PCs) between t0 and t1
         static double t0, t1; sscanf(e, "%lf:%lf", &t0, &t1);
         static uint32_t prev = 0; static Eps16 *mm; mm = &m;
-        m.on_instr = [](uint32_t pc) {
+        m.on_instr = [&m](uint32_t pc) {
             double t = mm->cycles() / mm->cpu_clock;
             if (t >= t0 && t < t1 && (pc < prev || pc > prev + 10)) fprintf(stderr, "%.5f %06x <- %06x\n", t, pc, prev);
             prev = pc;
@@ -136,7 +136,7 @@ int main(int argc, char **argv) {
     if (const char *e = getenv("EPS_TRACE_N")) {
         static long n = atol(e); static uint32_t lo = 0, hi = 0xffffff;
         if (const char *r = getenv("EPS_TRACE_RANGE")) sscanf(r, "%x:%x", &lo, &hi);
-        m.on_instr = [](uint32_t pc) { if (n > 0 && pc >= lo && pc <= hi) { n--; char b[128]; m68k_disassemble(b, pc, M68K_CPU_TYPE_68000); fprintf(stderr, "%06x %s  D0=%08x D2=%08x A0=%08x A7=%08x\n", pc, b, m68k_get_reg(NULL, M68K_REG_D0), m68k_get_reg(NULL, M68K_REG_D2), m68k_get_reg(NULL, M68K_REG_A0), m68k_get_reg(NULL, M68K_REG_A7)); } };
+        m.on_instr = [&m](uint32_t pc) { if (n > 0 && pc >= lo && pc <= hi) { n--; char b[128]; m68k_disassemble(b, pc, M68K_CPU_TYPE_68000); fprintf(stderr, "%06x %s  D0=%08x D2=%08x A0=%08x A7=%08x\n", pc, b, m68k_get_reg(m.cpu68, M68K_REG_D0), m68k_get_reg(m.cpu68, M68K_REG_D2), m68k_get_reg(m.cpu68, M68K_REG_A0), m68k_get_reg(m.cpu68, M68K_REG_A7)); } };
     }
     if (const char *e = getenv("EPS_DISASM")) {
         uint32_t lo, hi; sscanf(e, "%x:%x", &lo, &hi);

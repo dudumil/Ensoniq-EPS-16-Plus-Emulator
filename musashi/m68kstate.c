@@ -5,22 +5,22 @@
 
 unsigned int m68k_state_size(void) { return (unsigned int)sizeof(m68ki_cpu_core); }
 
-void m68k_state_save(void *dst) { memcpy(dst, &m68ki_cpu, sizeof(m68ki_cpu_core)); }
+void m68k_state_save(const m68k_state *M68, void *dst) { memcpy(dst, &M68->cpu, sizeof(m68ki_cpu_core)); }
 
-void m68k_state_load(const void *src) {
-	m68ki_cpu_core keep = m68ki_cpu;
-	memcpy(&m68ki_cpu, src, sizeof(m68ki_cpu_core));
-	m68ki_cpu.cyc_instruction = keep.cyc_instruction;
-	m68ki_cpu.cyc_exception = keep.cyc_exception;
-	m68ki_cpu.int_ack_callback = keep.int_ack_callback;
-	m68ki_cpu.bkpt_ack_callback = keep.bkpt_ack_callback;
-	m68ki_cpu.reset_instr_callback = keep.reset_instr_callback;
-	m68ki_cpu.cmpild_instr_callback = keep.cmpild_instr_callback;
-	m68ki_cpu.rte_instr_callback = keep.rte_instr_callback;
-	m68ki_cpu.tas_instr_callback = keep.tas_instr_callback;
-	m68ki_cpu.illg_instr_callback = keep.illg_instr_callback;
-	m68ki_cpu.trap_instr_callback = keep.trap_instr_callback;
-	m68ki_cpu.pc_changed_callback = keep.pc_changed_callback;
-	m68ki_cpu.set_fc_callback = keep.set_fc_callback;
-	m68ki_cpu.instr_hook_callback = keep.instr_hook_callback;
+void m68k_state_load(m68k_state *M68, const void *src) {
+	m68ki_cpu_core keep = M68->cpu;
+	memcpy(&M68->cpu, src, sizeof(m68ki_cpu_core));
+	M68->cpu.cyc_instruction = keep.cyc_instruction;
+	M68->cpu.cyc_exception = keep.cyc_exception;
+	M68->cpu.int_ack_callback = keep.int_ack_callback;
+	M68->cpu.bkpt_ack_callback = keep.bkpt_ack_callback;
+	M68->cpu.reset_instr_callback = keep.reset_instr_callback;
+	M68->cpu.cmpild_instr_callback = keep.cmpild_instr_callback;
+	M68->cpu.rte_instr_callback = keep.rte_instr_callback;
+	M68->cpu.tas_instr_callback = keep.tas_instr_callback;
+	M68->cpu.illg_instr_callback = keep.illg_instr_callback;
+	M68->cpu.trap_instr_callback = keep.trap_instr_callback;
+	M68->cpu.pc_changed_callback = keep.pc_changed_callback;
+	M68->cpu.set_fc_callback = keep.set_fc_callback;
+	M68->cpu.instr_hook_callback = keep.instr_hook_callback;
 }

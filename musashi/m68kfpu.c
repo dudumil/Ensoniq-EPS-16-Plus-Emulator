@@ -61,7 +61,7 @@ static inline floatx80 double_to_fx80(double in)
 	return float64_to_floatx80(*d);
 }
 
-static inline floatx80 load_extended_float80(uint32 ea)
+static inline floatx80 load_extended_float80(m68k_state *M68, uint32 ea)
 {
 	uint32 d1,d2;
 	uint16 d3;
@@ -77,7 +77,7 @@ static inline floatx80 load_extended_float80(uint32 ea)
 	return fp;
 }
 
-static inline void store_extended_float80(uint32 ea, floatx80 fpr)
+static inline void store_extended_float80(m68k_state *M68, uint32 ea, floatx80 fpr)
 {
 	m68ki_write_16(ea+0, fpr.high);
 	m68ki_write_16(ea+2, 0);
@@ -85,7 +85,7 @@ static inline void store_extended_float80(uint32 ea, floatx80 fpr)
 	m68ki_write_32(ea+8, fpr.low&0xffffffff);
 }
 
-static inline floatx80 load_pack_float80(uint32 ea)
+static inline floatx80 load_pack_float80(m68k_state *M68, uint32 ea)
 {
 	uint32 dw1, dw2, dw3;
 	floatx80 result;
@@ -136,7 +136,7 @@ static inline floatx80 load_pack_float80(uint32 ea)
 	return result;
 }
 
-static inline void store_pack_float80(uint32 ea, int k, floatx80 fpr)
+static inline void store_pack_float80(m68k_state *M68, uint32 ea, int k, floatx80 fpr)
 {
 	uint32 dw1, dw2, dw3;
 	char str[128], *ch;
@@ -232,7 +232,7 @@ static inline void store_pack_float80(uint32 ea, int k, floatx80 fpr)
 		{
 			dw2 &= pkmask2[17];
 			dw3 &= pkmask3[17];
-//			m68ki_cpu.fpcr |=  (need to set OPERR bit)
+//			M68->cpu.fpcr |=  (need to set OPERR bit)
 		}
 	}
 
@@ -268,7 +268,7 @@ static inline void store_pack_float80(uint32 ea, int k, floatx80 fpr)
 	m68ki_write_32(ea+8, dw3);
 }
 
-static inline void SET_CONDITION_CODES(floatx80 reg)
+static inline void SET_CONDITION_CODES(m68k_state *M68, floatx80 reg)
 {
 	REG_FPSR &= ~(FPCC_N|FPCC_Z|FPCC_I|FPCC_NAN);
 
@@ -297,7 +297,7 @@ static inline void SET_CONDITION_CODES(floatx80 reg)
 	}
 }
 
-static inline int TEST_CONDITION(int condition)
+static inline int TEST_CONDITION(m68k_state *M68, int condition)
 {
 	int n = (REG_FPSR & FPCC_N) != 0;
 	int z = (REG_FPSR & FPCC_Z) != 0;
@@ -359,7 +359,7 @@ static inline int TEST_CONDITION(int condition)
 	return r;
 }
 
-static uint8 READ_EA_8(int ea)
+static uint8 READ_EA_8(m68k_state *M68, int ea)
 {
 	int mode = (ea >> 3) & 0x7;
 	int reg = (ea & 0x7);
@@ -425,7 +425,7 @@ static uint8 READ_EA_8(int ea)
 	return 0;
 }
 
-static uint16 READ_EA_16(int ea)
+static uint16 READ_EA_16(m68k_state *M68, int ea)
 {
 	int mode = (ea >> 3) & 0x7;
 	int reg = (ea & 0x7);
@@ -492,7 +492,7 @@ static uint16 READ_EA_16(int ea)
 	return 0;
 }
 
-static uint32 READ_EA_32(int ea)
+static uint32 READ_EA_32(m68k_state *M68, int ea)
 {
 	int mode = (ea >> 3) & 0x7;
 	int reg = (ea & 0x7);
@@ -562,7 +562,7 @@ static uint32 READ_EA_32(int ea)
 	return 0;
 }
 
-static uint64 READ_EA_64(int ea)
+static uint64 READ_EA_64(m68k_state *M68, int ea)
 {
 	int mode = (ea >> 3) & 0x7;
 	int reg = (ea & 0x7);
@@ -644,7 +644,7 @@ static uint64 READ_EA_64(int ea)
 }
 
 
-static floatx80 READ_EA_FPE(int mode, int reg, uint32 di_mode_ea)
+static floatx80 READ_EA_FPE(m68k_state *M68, int mode, int reg, uint32 di_mode_ea)
 {
 	floatx80 fpr = {0};
 
@@ -653,32 +653,32 @@ static floatx80 READ_EA_FPE(int mode, int reg, uint32 di_mode_ea)
 		case 2:		// (An)
 		{
 			uint32 ea = REG_A[reg];
-			fpr = load_extended_float80(ea);
+			fpr = load_extended_float80(M68, ea);
 			break;
 		}
 		case 3:		// (An)+
 		{
 			uint32 ea = REG_A[reg];
 			REG_A[reg] += 12;
-			fpr = load_extended_float80(ea);
+			fpr = load_extended_float80(M68, ea);
 			break;
 		}
 		case 4:		// -(An)
 		{
 			REG_A[reg] -= 12;
 			uint32 ea = REG_A[reg];
-			fpr = load_extended_float80(ea);
+			fpr = load_extended_float80(M68, ea);
 			break;
 		}
       case 5:		// (d16, An)  (added by JFF)
 		{
-		  fpr = load_extended_float80(di_mode_ea);
+		  fpr = load_extended_float80(M68, di_mode_ea);
 	  	break;
 		}
 	  case 6:		// (An) + (Xn) + d8
 		{
 		  uint32 ea = EA_AY_IX_16();
-		  fpr = load_extended_float80(ea);
+		  fpr = load_extended_float80(M68, ea);
 		  break;
 		}
 		case 7:	// extended modes
@@ -689,26 +689,26 @@ static floatx80 READ_EA_FPE(int mode, int reg, uint32 di_mode_ea)
 					{
 						uint32 d1 = OPER_I_16();
 						uint32 d2 = OPER_I_16();
-						fpr = load_extended_float80((d1 << 16) | d2);
+						fpr = load_extended_float80(M68, (d1 << 16) | d2);
 					}
 					break;
 				case 2:	// (d16, PC)
 					{
 						uint32 ea = EA_PCDI_32();
-					 	fpr = load_extended_float80(ea);
+					 	fpr = load_extended_float80(M68, ea);
 					}
 					break;
 
 				case 3:	// (d16,PC,Dx.w)
 					{
 						uint32 ea = EA_PCIX_32();
-						fpr = load_extended_float80(ea);
+						fpr = load_extended_float80(M68, ea);
 					}
 					break;
 	      		case 4: // immediate (JFF)
 				{
 				  uint32 ea = REG_PC;
-				  fpr = load_extended_float80(ea);
+				  fpr = load_extended_float80(M68, ea);
 				  REG_PC += 12;
 				}
 				break;
@@ -725,7 +725,7 @@ static floatx80 READ_EA_FPE(int mode, int reg, uint32 di_mode_ea)
 	return fpr;
 }
 
-static floatx80 READ_EA_PACK(int ea)
+static floatx80 READ_EA_PACK(m68k_state *M68, int ea)
 {
 	floatx80 fpr = {0};
 	int mode = (ea >> 3) & 0x7;
@@ -736,7 +736,7 @@ static floatx80 READ_EA_PACK(int ea)
 		case 2:		// (An)
 		{
 			uint32 ea = REG_A[reg];
-			fpr = load_pack_float80(ea);
+			fpr = load_pack_float80(M68, ea);
 			break;
 		}
 
@@ -744,14 +744,14 @@ static floatx80 READ_EA_PACK(int ea)
 		{
 			uint32 ea = REG_A[reg];
 			REG_A[reg] += 12;
-			fpr = load_pack_float80(ea);
+			fpr = load_pack_float80(M68, ea);
 			break;
 		}
 		case 4:		// -(An)
 		{
 			REG_A[reg] -= 12;
 			uint32 ea = REG_A[reg];
-			fpr = load_pack_float80(ea);
+			fpr = load_pack_float80(M68, ea);
 			break;
 		}
 
@@ -762,7 +762,7 @@ static floatx80 READ_EA_PACK(int ea)
 				case 3:	// (d16,PC,Dx.w)
 					{
 						uint32 ea = EA_PCIX_32();
-						fpr = load_pack_float80(ea);
+						fpr = load_pack_float80(M68, ea);
 					}
 					break;
 
@@ -779,7 +779,7 @@ static floatx80 READ_EA_PACK(int ea)
 	return fpr;
 }
 
-static void WRITE_EA_8(int ea, uint8 data)
+static void WRITE_EA_8(m68k_state *M68, int ea, uint8 data)
 {
 	int mode = (ea >> 3) & 0x7;
 	int reg = (ea & 0x7);
@@ -847,7 +847,7 @@ static void WRITE_EA_8(int ea, uint8 data)
 	}
 }
 
-static void WRITE_EA_16(int ea, uint16 data)
+static void WRITE_EA_16(m68k_state *M68, int ea, uint16 data)
 {
 	int mode = (ea >> 3) & 0x7;
 	int reg = (ea & 0x7);
@@ -915,7 +915,7 @@ static void WRITE_EA_16(int ea, uint16 data)
 	}
 }
 
-static void WRITE_EA_32(int ea, uint32 data)
+static void WRITE_EA_32(m68k_state *M68, int ea, uint32 data)
 {
 	int mode = (ea >> 3) & 0x7;
 	int reg = (ea & 0x7);
@@ -988,7 +988,7 @@ static void WRITE_EA_32(int ea, uint32 data)
 	}
 }
 
-static void WRITE_EA_64(int ea, uint64 data)
+static void WRITE_EA_64(m68k_state *M68, int ea, uint64 data)
 {
 	int mode = (ea >> 3) & 0x7;
 	int reg = (ea & 0x7);
@@ -1063,7 +1063,7 @@ static void WRITE_EA_64(int ea, uint64 data)
 	}
 }
 
-static void WRITE_EA_FPE(int mode, int reg, floatx80 fpr, uint32 di_mode_ea)
+static void WRITE_EA_FPE(m68k_state *M68, int mode, int reg, floatx80 fpr, uint32 di_mode_ea)
 {
 
 
@@ -1073,7 +1073,7 @@ static void WRITE_EA_FPE(int mode, int reg, floatx80 fpr, uint32 di_mode_ea)
 		{
 			uint32 ea;
 			ea = REG_A[reg];
-			store_extended_float80(ea, fpr);
+			store_extended_float80(M68, ea, fpr);
 			break;
 		}
 
@@ -1081,7 +1081,7 @@ static void WRITE_EA_FPE(int mode, int reg, floatx80 fpr, uint32 di_mode_ea)
 		{
 			uint32 ea;
 			ea = REG_A[reg];
-			store_extended_float80(ea, fpr);
+			store_extended_float80(M68, ea, fpr);
 			REG_A[reg] += 12;
 			break;
 		}
@@ -1091,7 +1091,7 @@ static void WRITE_EA_FPE(int mode, int reg, floatx80 fpr, uint32 di_mode_ea)
 			uint32 ea;
 			REG_A[reg] -= 12;
 			ea = REG_A[reg];
-			store_extended_float80(ea, fpr);
+			store_extended_float80(M68, ea, fpr);
 			break;
 		}
     	  case 5:		// (d16, An)  (added by JFF)
@@ -1099,7 +1099,7 @@ static void WRITE_EA_FPE(int mode, int reg, floatx80 fpr, uint32 di_mode_ea)
 		  // EA_AY_DI_32() should not be done here because fmovem would increase
 		  // PC each time, reading incorrect displacement & advancing PC too much
 		  // uint32 ea = EA_AY_DI_32();
-		  store_extended_float80(di_mode_ea, fpr);
+		  store_extended_float80(M68, di_mode_ea, fpr);
 	 	 break;
 
 		}
@@ -1112,7 +1112,7 @@ static void WRITE_EA_FPE(int mode, int reg, floatx80 fpr, uint32 di_mode_ea)
 					uint32 d1 = OPER_I_16();
 					uint32 d2 = OPER_I_16();
 					uint32 ea = (d1 << 16) | d2;
-					store_extended_float80(ea, fpr);
+					store_extended_float80(M68, ea, fpr);
 					break;
 				}
 
@@ -1124,7 +1124,7 @@ static void WRITE_EA_FPE(int mode, int reg, floatx80 fpr, uint32 di_mode_ea)
 	}
 }
 
-static void WRITE_EA_PACK(int ea, int k, floatx80 fpr)
+static void WRITE_EA_PACK(m68k_state *M68, int ea, int k, floatx80 fpr)
 {
 	int mode = (ea >> 3) & 0x7;
 	int reg = (ea & 0x7);
@@ -1135,7 +1135,7 @@ static void WRITE_EA_PACK(int ea, int k, floatx80 fpr)
 		{
 			uint32 ea;
 			ea = REG_A[reg];
-			store_pack_float80(ea, k, fpr);
+			store_pack_float80(M68, ea, k, fpr);
 			break;
 		}
 
@@ -1143,7 +1143,7 @@ static void WRITE_EA_PACK(int ea, int k, floatx80 fpr)
 		{
 			uint32 ea;
 			ea = REG_A[reg];
-			store_pack_float80(ea, k, fpr);
+			store_pack_float80(M68, ea, k, fpr);
 			REG_A[reg] += 12;
 			break;
 		}
@@ -1153,7 +1153,7 @@ static void WRITE_EA_PACK(int ea, int k, floatx80 fpr)
 			uint32 ea;
 			REG_A[reg] -= 12;
 			ea = REG_A[reg];
-			store_pack_float80(ea, k, fpr);
+			store_pack_float80(M68, ea, k, fpr);
 			break;
 		}
 
@@ -1175,7 +1175,7 @@ static inline int is_inf(floatx80 reg) {
 	return 0;
 }
 
-static void fpgen_rm_reg(uint16 w2)
+static void fpgen_rm_reg(m68k_state *M68, uint16 w2)
 {
 	int ea = REG_IR & 0x3f;
 	int rm = (w2 >> 14) & 0x1;
@@ -1193,13 +1193,13 @@ static void fpgen_rm_reg(uint16 w2)
 		{
 			case 0:		// Long-Word Integer
 			{
-				sint32 d = READ_EA_32(ea);
+				sint32 d = READ_EA_32(M68, ea);
 				source = int32_to_floatx80(d);
 				break;
 			}
 			case 1:		// Single-precision Real
 			{
-				uint32 d = READ_EA_32(ea);
+				uint32 d = READ_EA_32(M68, ea);
 				source = float32_to_floatx80(d);
 				break;
 			}
@@ -1207,31 +1207,31 @@ static void fpgen_rm_reg(uint16 w2)
 			{
 	  	    	int imode = (ea >> 3) & 0x7;
 	  	    	int reg = (ea & 0x7);
-		      	uint32 di_mode_ea = imode == 5 ? (REG_A[reg]+MAKE_INT_16(m68ki_read_imm_16())) : 0;
-		      	source = READ_EA_FPE(imode,reg,di_mode_ea);
+		      	uint32 di_mode_ea = imode == 5 ? (REG_A[reg]+MAKE_INT_16(m68ki_read_imm_16(M68))) : 0;
+		      	source = READ_EA_FPE(M68, imode,reg,di_mode_ea);
 			  	break;
 			}
 			case 3:		// Packed-decimal Real
 			{
-				source = READ_EA_PACK(ea);
+				source = READ_EA_PACK(M68, ea);
 				break;
 			}
 			case 4:		// Word Integer
 			{
-				sint16 d = READ_EA_16(ea);
+				sint16 d = READ_EA_16(M68, ea);
 				source = int32_to_floatx80((sint32)d);
 				break;
 			}
 			case 5:		// Double-precision Real
 			{
-				uint64 d = READ_EA_64(ea);
+				uint64 d = READ_EA_64(M68, ea);
 
 				source = float64_to_floatx80(d);
 				break;
 			}
 			case 6:		// Byte Integer
 			{
-				sint8 d = READ_EA_8(ea);
+				sint8 d = READ_EA_8(M68, ea);
 				source = int32_to_floatx80((sint32)d);
 				break;
 			}
@@ -1351,7 +1351,7 @@ static void fpgen_rm_reg(uint16 w2)
 
 				// handle it right here, the usual opmode bits aren't valid in the FMOVECR case
 				REG_FP[dst] = source;
-	     		SET_CONDITION_CODES(REG_FP[dst]); // JFF when destination is a register, we HAVE to update FPCR
+	     		SET_CONDITION_CODES(M68, REG_FP[dst]); // JFF when destination is a register, we HAVE to update FPCR
 				USE_CYCLES(4);
 				return;
 			}
@@ -1379,7 +1379,7 @@ static void fpgen_rm_reg(uint16 w2)
 		case 0x00:		// FMOVE
 		{
 			REG_FP[dst] = source;
-		    SET_CONDITION_CODES(REG_FP[dst]);  // JFF needs update condition codes
+		    SET_CONDITION_CODES(M68, REG_FP[dst]);  // JFF needs update condition codes
 			USE_CYCLES(4);
 			break;
 		}
@@ -1388,7 +1388,7 @@ static void fpgen_rm_reg(uint16 w2)
 			sint32 temp;
 			temp = floatx80_to_int32(source);
 			REG_FP[dst] = int32_to_floatx80(temp);
-	  		SET_CONDITION_CODES(REG_FP[dst]);  // JFF needs update condition codes
+	  		SET_CONDITION_CODES(M68, REG_FP[dst]);  // JFF needs update condition codes
 			break;
 		}
 		case 0x03:		// FsintRZ
@@ -1396,13 +1396,13 @@ static void fpgen_rm_reg(uint16 w2)
 			sint32 temp;
 			temp = floatx80_to_int32_round_to_zero(source);
 			REG_FP[dst] = int32_to_floatx80(temp);
-			SET_CONDITION_CODES(REG_FP[dst]);  // JFF needs update condition codes
+			SET_CONDITION_CODES(M68, REG_FP[dst]);  // JFF needs update condition codes
 			break;
 		}
 		case 0x04:		// FSQRT
 		{
 			REG_FP[dst] = floatx80_sqrt(source);
-			SET_CONDITION_CODES(REG_FP[dst]);
+			SET_CONDITION_CODES(M68, REG_FP[dst]);
 			USE_CYCLES(109);
 			break;
 		}
@@ -1410,7 +1410,7 @@ static void fpgen_rm_reg(uint16 w2)
 		{
 			REG_FP[dst] = source;
 			REG_FP[dst].high &= 0x7fff;
-			SET_CONDITION_CODES(REG_FP[dst]);
+			SET_CONDITION_CODES(M68, REG_FP[dst]);
 			USE_CYCLES(3);
 			break;
 		}
@@ -1418,18 +1418,18 @@ static void fpgen_rm_reg(uint16 w2)
 		{
 			REG_FP[dst] = source;
 			REG_FP[dst].high ^= 0x8000;
-			SET_CONDITION_CODES(REG_FP[dst]);
+			SET_CONDITION_CODES(M68, REG_FP[dst]);
 			USE_CYCLES(3);
 			break;
 		}
 		case 0xe:		// SIN
 			REG_FP[dst] = double_to_fx80(sin(fx80_to_double(source)));
-	    	SET_CONDITION_CODES(REG_FP[dst]); // JFF
+	    	SET_CONDITION_CODES(M68, REG_FP[dst]); // JFF
 			USE_CYCLES(400);
 			break;
 		case 0x1d:		// COS
 			REG_FP[dst] = double_to_fx80(cos(fx80_to_double(source)));
-	    	SET_CONDITION_CODES(REG_FP[dst]); // JFF
+	    	SET_CONDITION_CODES(M68, REG_FP[dst]); // JFF
 			USE_CYCLES(400);
 			break;
 		case 0x30:		// SINCOS
@@ -1444,7 +1444,7 @@ static void fpgen_rm_reg(uint16 w2)
 			double ds = fx80_to_double(source);
 			REG_FP[dst] = double_to_fx80(sin(ds));
 			REG_FP[opmode&7] = double_to_fx80(cos(ds));
-	    	SET_CONDITION_CODES(REG_FP[dst]); // JFF
+	    	SET_CONDITION_CODES(M68, REG_FP[dst]); // JFF
 			USE_CYCLES(400);
 			break;
 		}
@@ -1454,63 +1454,63 @@ static void fpgen_rm_reg(uint16 w2)
 			temp = source.high;	// get the exponent
 			temp -= 0x3fff;	// take off the bias
 			REG_FP[dst] = double_to_fx80((double)temp);
-			SET_CONDITION_CODES(REG_FP[dst]);
+			SET_CONDITION_CODES(M68, REG_FP[dst]);
 			USE_CYCLES(6);
 			break;
 		}
 		case 0x20:		// FDIV
 		{
 			REG_FP[dst] = floatx80_div(REG_FP[dst], source);
-		    SET_CONDITION_CODES(REG_FP[dst]); // JFF
+		    SET_CONDITION_CODES(M68, REG_FP[dst]); // JFF
 			USE_CYCLES(43);
 			break;
 		}
 		case 0x21:		// FMOD
 		{
 			REG_FP[dst] = floatx80_rem(REG_FP[dst], source);
-		    	SET_CONDITION_CODES(REG_FP[dst]);
+		    	SET_CONDITION_CODES(M68, REG_FP[dst]);
 			USE_CYCLES(43);
 			break;
 		}
 		case 0x24:		// FSGLDIV
 		{
 			REG_FP[dst] = double_to_fx80((float)fx80_to_double(floatx80_div(REG_FP[dst], source)));
-		    	SET_CONDITION_CODES(REG_FP[dst]); // JFF
+		    	SET_CONDITION_CODES(M68, REG_FP[dst]); // JFF
 			USE_CYCLES(43);
 			break;
 		}
 		case 0x22:		// FADD
 		{
 			REG_FP[dst] = floatx80_add(REG_FP[dst], source);
-			SET_CONDITION_CODES(REG_FP[dst]);
+			SET_CONDITION_CODES(M68, REG_FP[dst]);
 			USE_CYCLES(9);
 			break;
 		}
 		case 0x23:		// FMUL
 		{
 			REG_FP[dst] = floatx80_mul(REG_FP[dst], source);
-			SET_CONDITION_CODES(REG_FP[dst]);
+			SET_CONDITION_CODES(M68, REG_FP[dst]);
 			USE_CYCLES(11);
 			break;
 		}
 		case 0x27:		// FSGLMUL
 		{
 			REG_FP[dst] = double_to_fx80((float)fx80_to_double(floatx80_mul(REG_FP[dst], source)));
-			SET_CONDITION_CODES(REG_FP[dst]);
+			SET_CONDITION_CODES(M68, REG_FP[dst]);
 			USE_CYCLES(11);
 			break;
 		}
 		case 0x25:		// FREM
 		{
 			REG_FP[dst] = floatx80_rem(REG_FP[dst], source);
-			SET_CONDITION_CODES(REG_FP[dst]);
+			SET_CONDITION_CODES(M68, REG_FP[dst]);
 			USE_CYCLES(43);	// guess
 			break;
 		}
 		case 0x28:		// FSUB
 		{
 			REG_FP[dst] = floatx80_sub(REG_FP[dst], source);
-			SET_CONDITION_CODES(REG_FP[dst]);
+			SET_CONDITION_CODES(M68, REG_FP[dst]);
 			USE_CYCLES(9);
 			break;
 		}
@@ -1539,7 +1539,7 @@ static void fpgen_rm_reg(uint16 w2)
 
 			} else {
 			res = floatx80_sub(REG_FP[dst], source);
-			SET_CONDITION_CODES(res);
+			SET_CONDITION_CODES(M68, res);
 			}
 			USE_CYCLES(7);
 			break;
@@ -1548,7 +1548,7 @@ static void fpgen_rm_reg(uint16 w2)
 		{
 			floatx80 res;
 			res = source;
-			SET_CONDITION_CODES(res);
+			SET_CONDITION_CODES(M68, res);
 			USE_CYCLES(7);
 			break;
 		}
@@ -1567,7 +1567,7 @@ static void fpgen_rm_reg(uint16 w2)
 
 }
 
-static void fmove_reg_mem(uint16 w2)
+static void fmove_reg_mem(m68k_state *M68, uint16 w2)
 {
 	int ea = REG_IR & 0x3f;
 	int src = (w2 >>  7) & 0x7;
@@ -1579,33 +1579,33 @@ static void fmove_reg_mem(uint16 w2)
 		case 0:		// Long-Word Integer
 		{
 			sint32 d = (sint32)floatx80_to_int32(REG_FP[src]);
-			WRITE_EA_32(ea, d);
+			WRITE_EA_32(M68, ea, d);
 			break;
 		}
 		case 1:		// Single-precision Real
 		{
 			uint32 d = floatx80_to_float32(REG_FP[src]);
-			WRITE_EA_32(ea, d);
+			WRITE_EA_32(M68, ea, d);
 			break;
 		}
 		case 2:		// Extended-precision Real
 		{
 		  	int mode = (ea >> 3) & 0x7;
 		  	int reg = (ea & 0x7);
-		  	uint32 di_mode_ea = mode == 5 ? (REG_A[reg]+MAKE_INT_16(m68ki_read_imm_16())) : 0;
-			WRITE_EA_FPE(mode, reg, REG_FP[src], di_mode_ea);
+		  	uint32 di_mode_ea = mode == 5 ? (REG_A[reg]+MAKE_INT_16(m68ki_read_imm_16(M68))) : 0;
+			WRITE_EA_FPE(M68, mode, reg, REG_FP[src], di_mode_ea);
 			break;
 		}
 		case 3:		// Packed-decimal Real with Static K-factor
 		{
 			// sign-extend k
 			k = (k & 0x40) ? (k | 0xffffff80) : (k & 0x7f);
-			WRITE_EA_PACK(ea, k, REG_FP[src]);
+			WRITE_EA_PACK(M68, ea, k, REG_FP[src]);
 			break;
 		}
 		case 4:		// Word Integer
 		{
-			WRITE_EA_16(ea, (sint16)floatx80_to_int32(REG_FP[src]));
+			WRITE_EA_16(M68, ea, (sint16)floatx80_to_int32(REG_FP[src]));
 			break;
 		}
 		case 5:		// Double-precision Real
@@ -1614,17 +1614,17 @@ static void fmove_reg_mem(uint16 w2)
 
 			d = floatx80_to_float64(REG_FP[src]);
 
-			WRITE_EA_64(ea, d);
+			WRITE_EA_64(M68, ea, d);
 			break;
 		}
 		case 6:		// Byte Integer
 		{
-			WRITE_EA_8(ea, (sint8)floatx80_to_int32(REG_FP[src]));
+			WRITE_EA_8(M68, ea, (sint8)floatx80_to_int32(REG_FP[src]));
 			break;
 		}
 		case 7:		// Packed-decimal Real with Dynamic K-factor
 		{
-			WRITE_EA_PACK(ea, REG_D[k>>4], REG_FP[src]);
+			WRITE_EA_PACK(M68, ea, REG_D[k>>4], REG_FP[src]);
 			break;
 		}
 	}
@@ -1632,7 +1632,7 @@ static void fmove_reg_mem(uint16 w2)
 	USE_CYCLES(12);
 }
 
-static void fmove_fpcr(uint16 w2)
+static void fmove_fpcr(m68k_state *M68, uint16 w2)
 {
 	int ea = REG_IR & 0x3f;
 	int dir = (w2 >> 13) & 0x1;
@@ -1640,26 +1640,26 @@ static void fmove_fpcr(uint16 w2)
 
 	if (dir)	// From system control reg to <ea>
 	{
-		if (reg & 4) WRITE_EA_32(ea, REG_FPCR);
-		if (reg & 2) WRITE_EA_32(ea, REG_FPSR);
-		if (reg & 1) WRITE_EA_32(ea, REG_FPIAR);
+		if (reg & 4) WRITE_EA_32(M68, ea, REG_FPCR);
+		if (reg & 2) WRITE_EA_32(M68, ea, REG_FPSR);
+		if (reg & 1) WRITE_EA_32(M68, ea, REG_FPIAR);
 	}
 	else		// From <ea> to system control reg
 	{
       if (reg & 4) 
 		{
-		  REG_FPCR = READ_EA_32(ea);
+		  REG_FPCR = READ_EA_32(M68, ea);
 		  // JFF: need to update rounding mode from softfloat module
 		  float_rounding_mode = (REG_FPCR >> 4) & 0x3;
 		}
-		if (reg & 2) REG_FPSR = READ_EA_32(ea);
-		if (reg & 1) REG_FPIAR = READ_EA_32(ea);
+		if (reg & 2) REG_FPSR = READ_EA_32(M68, ea);
+		if (reg & 1) REG_FPIAR = READ_EA_32(M68, ea);
 	}
 
 	USE_CYCLES(10);
 }
 
-static void fmovem(uint16 w2)
+static void fmovem(m68k_state *M68, uint16 w2)
 {
 	int i;
 	int ea = REG_IR & 0x3f;
@@ -1676,12 +1676,12 @@ static void fmovem(uint16 w2)
 	      int imode = (ea >> 3) & 0x7;
 	      int reg = (ea & 0x7);
 	      int di_mode = imode == 5;	      
-	      uint32 di_mode_ea = di_mode ? (REG_A[reg]+MAKE_INT_16(m68ki_read_imm_16())) : 0;
+	      uint32 di_mode_ea = di_mode ? (REG_A[reg]+MAKE_INT_16(m68ki_read_imm_16(M68))) : 0;
 	      for (i=0; i < 8; i++)
 			{
 			  if (reglist & (1 << i))
 			    {
-			      WRITE_EA_FPE(imode,reg, REG_FP[7-i],di_mode_ea);
+			      WRITE_EA_FPE(M68, imode,reg, REG_FP[7-i],di_mode_ea);
 			      USE_CYCLES(2);
 			      if (di_mode)
 				{
@@ -1700,12 +1700,12 @@ static void fmovem(uint16 w2)
 	      // when the proper behaviour is 1) read once, 2) increment ea for each matching register
 	      // this forces to pre-read the mode (named "imode") so we can decide to read displacement, only once
 	      int di_mode = imode == 5;	      
-	      uint32 di_mode_ea =  di_mode ? (REG_A[reg]+MAKE_INT_16(m68ki_read_imm_16())) : 0;
+	      uint32 di_mode_ea =  di_mode ? (REG_A[reg]+MAKE_INT_16(m68ki_read_imm_16(M68))) : 0;
 				for (i=0; i < 8; i++)
 				{
 					if (reglist & (1 << i))
 					{
-		 			    WRITE_EA_FPE(imode,reg, REG_FP[i],di_mode_ea);
+		 			    WRITE_EA_FPE(M68, imode,reg, REG_FP[i],di_mode_ea);
 						USE_CYCLES(2);
 					    if (di_mode)
 						{
@@ -1728,12 +1728,12 @@ static void fmovem(uint16 w2)
 		      int imode = (ea >> 3) & 0x7;
 		      int reg = (ea & 0x7);
 		      int di_mode = imode == 5;	    
-		      uint32 di_mode_ea = di_mode ? (REG_A[reg]+MAKE_INT_16(m68ki_read_imm_16())) : 0;
+		      uint32 di_mode_ea = di_mode ? (REG_A[reg]+MAKE_INT_16(m68ki_read_imm_16(M68))) : 0;
 				for (i=0; i < 8; i++)
 				{
 					if (reglist & (1 << i))
 					{
-		   			   	REG_FP[7-i] = READ_EA_FPE(imode,reg,di_mode_ea);
+		   			   	REG_FP[7-i] = READ_EA_FPE(M68, imode,reg,di_mode_ea);
 						USE_CYCLES(2);
 					    if (di_mode)
 						{
@@ -1749,12 +1749,12 @@ static void fmovem(uint16 w2)
 	}
 }
 
-static void fscc(void)
+static void fscc(m68k_state *M68)
 {
   // added by JFF, this seems to work properly now 
   int condition = OPER_I_16() & 0x3f;
 
-  int cc = TEST_CONDITION(condition);
+  int cc = TEST_CONDITION(M68, condition);
   int mode = (REG_IR & 0x38) >> 3;
   int v = (cc ? 0xff : 0x00);
   
@@ -1771,7 +1771,7 @@ static void fscc(void)
     case 5: // (disp,Ax)
     {
     int reg = REG_IR & 7;
-    uint32 ea = REG_A[reg]+MAKE_INT_16(m68ki_read_imm_16());
+    uint32 ea = REG_A[reg]+MAKE_INT_16(m68ki_read_imm_16(M68));
     m68ki_write_8(ea,v);
     break;
     }
@@ -1784,7 +1784,7 @@ static void fscc(void)
     }
   USE_CYCLES(7);  // JFF unsure of the number of cycles!!
 }
-static void fbcc16(void)
+static void fbcc16(m68k_state *M68)
 {
 	sint32 offset;
 	int condition = REG_IR & 0x3f;
@@ -1792,16 +1792,16 @@ static void fbcc16(void)
 	offset = (sint16)(OPER_I_16());
 
 	// TODO: condition and jump!!!
-	if (TEST_CONDITION(condition))
+	if (TEST_CONDITION(M68, condition))
 	{
 		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
-		m68ki_branch_16(offset-2);
+		m68ki_branch_16(M68, offset-2);
 	}
 
 	USE_CYCLES(7);
 	}
 
-static void fbcc32(void)
+static void fbcc32(m68k_state *M68)
 {
 	sint32 offset;
 	int condition = REG_IR & 0x3f;
@@ -1809,19 +1809,19 @@ static void fbcc32(void)
 	offset = OPER_I_32();
 
 	// TODO: condition and jump!!!
-	if (TEST_CONDITION(condition))
+	if (TEST_CONDITION(M68, condition))
 	{
 		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
-		m68ki_branch_32(offset-4);
+		m68ki_branch_32(M68, offset-4);
 	}
 
 	USE_CYCLES(7);
 }
 
 
-void m68040_fpu_op0(void)
+void m68040_fpu_op0(m68k_state *M68)
 {
-	m68ki_cpu.fpu_just_reset = 0;
+	M68->cpu.fpu_just_reset = 0;
 
 	switch ((REG_IR >> 6) & 0x3)
 	{
@@ -1833,27 +1833,27 @@ void m68040_fpu_op0(void)
 				case 0x0:	// FPU ALU FP, FP
 				case 0x2:	// FPU ALU ea, FP
 				{
-					fpgen_rm_reg(w2);
+					fpgen_rm_reg(M68, w2);
 					break;
 				}
 
 				case 0x3:	// FMOVE FP, ea
 				{
-					fmove_reg_mem(w2);
+					fmove_reg_mem(M68, w2);
 					break;
 				}
 
 				case 0x4:	// FMOVEM ea, FPCR
 				case 0x5:	// FMOVEM FPCR, ea
 				{
-					fmove_fpcr(w2);
+					fmove_fpcr(M68, w2);
 					break;
 				}
 
 				case 0x6:	// FMOVEM ea, list
 				case 0x7:	// FMOVEM list, ea
 				{
-					fmovem(w2);
+					fmovem(M68, w2);
 					break;
 				}
 
@@ -1864,25 +1864,25 @@ void m68040_fpu_op0(void)
 
 	    case 1:           // FScc (JFF)
 		{
-		  fscc();
+		  fscc(M68);
 		  break;
 		}
 		case 2:		// FBcc disp16
 		{
-			fbcc16();
+			fbcc16(M68);
 			break;
 		}
 		case 3:		// FBcc disp32
 		{
-			fbcc32();
+			fbcc32(M68);
 			break;
 		}
 
-      default:	fatalerror("M68kFPU: unimplemented main op %d at %08X\n", (m68ki_cpu.ir >> 6) & 0x3,  REG_PC-4);
+      default:	fatalerror("M68kFPU: unimplemented main op %d at %08X\n", (M68->cpu.ir >> 6) & 0x3,  REG_PC-4);
 	}
 }
 
-static void perform_fsave(uint32 addr, int inc)
+static void perform_fsave(m68k_state *M68, uint32 addr, int inc)
 {
 	if (inc)
 	{
@@ -1908,7 +1908,7 @@ static void perform_fsave(uint32 addr, int inc)
 }
 
 // FRESTORE on a NULL frame reboots the FPU - all registers to NaN, the 3 status regs to 0
-static void do_frestore_null(void)
+static void do_frestore_null(m68k_state *M68)
 {
 	int i;
 
@@ -1923,10 +1923,10 @@ static void do_frestore_null(void)
 
 	// Mac IIci at 408458e6 wants an FSAVE of a just-restored NULL frame to also be NULL
 	// The PRM says it's possible to generate a NULL frame, but not how/when/why.  (need the 68881/68882 manual!)
-	m68ki_cpu.fpu_just_reset = 1;
+	M68->cpu.fpu_just_reset = 1;
 }
 
-void m68040_fpu_op1(void)
+void m68040_fpu_op1(m68k_state *M68)
 {
 	int ea = REG_IR & 0x3f;
 	int mode = (ea >> 3) & 0x7;
@@ -1942,7 +1942,7 @@ void m68040_fpu_op1(void)
 				case 3:	// (An)+
 		    			addr = EA_AY_PI_32();
 
-					if (m68ki_cpu.fpu_just_reset)
+					if (M68->cpu.fpu_just_reset)
 					{
 						m68ki_write_32(addr, 0);
 					}
@@ -1950,14 +1950,14 @@ void m68040_fpu_op1(void)
 					{
 						// we normally generate an IDLE frame
 						REG_A[reg] += 6*4;
-						perform_fsave(addr, 1);
+						perform_fsave(M68, addr, 1);
 					}
 					break;
 
 				case 4: // -(An)
 		    			addr = EA_AY_PD_32();
 
-					if (m68ki_cpu.fpu_just_reset)
+					if (M68->cpu.fpu_just_reset)
 					{
 						m68ki_write_32(addr, 0);
 					}
@@ -1965,7 +1965,7 @@ void m68040_fpu_op1(void)
 					{
 						// we normally generate an IDLE frame
 						REG_A[reg] -= 6*4;
-						perform_fsave(addr, 0);
+						perform_fsave(M68, addr, 0);
 					}
 					break;
 
@@ -1988,11 +1988,11 @@ void m68040_fpu_op1(void)
 					if (temp & 0xff000000)
 					{
 						// we don't handle non-NULL frames and there's no pre/post inc/dec to do here
-						m68ki_cpu.fpu_just_reset = 0;
+						M68->cpu.fpu_just_reset = 0;
 					}
 					else
 					{
-						do_frestore_null();
+						do_frestore_null(M68);
 					}
 					break;
 
@@ -2003,7 +2003,7 @@ void m68040_fpu_op1(void)
 					// check for NULL frame
 					if (temp & 0xff000000)
 					{
-						m68ki_cpu.fpu_just_reset = 0;
+						M68->cpu.fpu_just_reset = 0;
 
 						// how about an IDLE frame?
 						if ((temp & 0x00ff0000) == 0x00180000)
@@ -2021,7 +2021,7 @@ void m68040_fpu_op1(void)
 					}
 					else
 					{
-						do_frestore_null();
+						do_frestore_null(M68);
 					}
 					break;
 

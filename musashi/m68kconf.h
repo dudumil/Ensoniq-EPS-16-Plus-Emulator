@@ -109,8 +109,8 @@
  */
 #ifndef M68K_EMULATE_INT_ACK
 #define M68K_EMULATE_INT_ACK        M68K_OPT_SPECIFY_HANDLER
-int asr_int_ack(int); void asr_instr_hook(unsigned int); void asr_reset_instr(void);
-#define M68K_INT_ACK_CALLBACK(A)    asr_int_ack(A)
+int asr_int_ack(void *user, int level); void asr_instr_hook(void *user, unsigned int pc); void asr_reset_instr(void);
+#define M68K_INT_ACK_CALLBACK(A)    asr_int_ack(M68->user, A)
 #endif
 
 
@@ -217,8 +217,7 @@ int asr_int_ack(int); void asr_instr_hook(unsigned int); void asr_reset_instr(vo
  */
 #ifndef M68K_INSTRUCTION_HOOK
 #define M68K_INSTRUCTION_HOOK       M68K_OPT_SPECIFY_HANDLER
-extern int asr_instr_hook_on;         /* (the hook is only called while a tracer wants it) */
-#define M68K_INSTRUCTION_CALLBACK(pc) do { if (asr_instr_hook_on) asr_instr_hook(pc); } while (0)
+#define M68K_INSTRUCTION_CALLBACK(pc) do { if (M68->hook_on) asr_instr_hook(M68->user, pc); } while (0)   /* (only while a tracer wants it) */
 #endif
 
 

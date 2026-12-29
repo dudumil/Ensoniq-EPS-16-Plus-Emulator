@@ -32,6 +32,7 @@ public:
     int16_t ser3_in[2] = { 0, 0 };                                 // A/D input on serial port 3 (SERMODE A/D)
     uint16_t sermode() const { return m_sermode; }
     void dump(FILE *f) const;
+    bool voices_running() const;       // a voice plays: not stopped, its volume up
 
 private:
     struct Voice {
@@ -43,6 +44,9 @@ private:
         uint8_t  lvol = 0, rvol = 0;
         int32_t  o4n1 = 0, o3n1 = 0, o3n2 = 0, o2n1 = 0, o2n2 = 0, o1n1 = 0;
     } m_voice[32];
+    // a stopped voice whose filters have settled gives the same output every time: it is kept here
+    // until its registers or the sample words under it change (not in the save states)
+    struct Settled { bool on = false; int32_t s1 = 0, s2 = 0, l = 0, r = 0; } m_settled[32];
 
     int m_active = 31;
     uint8_t m_irqv = 0x80;

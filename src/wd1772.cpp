@@ -21,6 +21,7 @@ void Wd1772::reset() {
 }
 
 bool Wd1772::load(const std::string &p) {
+    std::lock_guard<std::recursive_mutex> io(image_files());
     FILE *f = u8fopen(p.c_str(), "rb");
     if (!f) return false;
     fseek(f, 0, SEEK_END); long n = ftell(f); rewind(f);
@@ -51,6 +52,7 @@ bool Wd1772::load(const std::string &p) {
 
 bool Wd1772::save() {
     if (disk.empty() || path.empty() || !dirty) return true;
+    std::lock_guard<std::recursive_mutex> io(image_files());
     FILE *f = u8fopen(path.c_str(), "wb");
     if (!f) return false;
     std::vector<uint8_t> packed;

@@ -3,6 +3,7 @@
 // cannot), so the path is converted and _wfopen is used.
 #pragma once
 #include <cstdio>
+#include <mutex>
 #include <string>
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -28,3 +29,7 @@ inline FILE *u8fopen(const char *path, const char *mode) {
 #else
 inline FILE *u8fopen(const char *path, const char *mode) { return fopen(path, mode); }
 #endif
+
+// held while a whole image file (floppy, Flash Bank, temporary disk) is read or written: several
+// instances of the plug-in can have the same one
+inline std::recursive_mutex &image_files() { static std::recursive_mutex mx; return mx; }

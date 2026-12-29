@@ -94,6 +94,7 @@ std::string FlashBank::file_for(const std::string &app_dir, const std::string &u
 }
 
 bool FlashBank::load(const std::string &p) {
+    std::lock_guard<std::recursive_mutex> io(image_files());
     FILE *f = u8fopen(p.c_str(), "rb");
     if (!f) return false;
     std::vector<uint8_t> d(SIZE, 0xff);
@@ -113,6 +114,7 @@ bool FlashBank::save(const std::string &p) {
 
 // written to a temporary file first: a crash while saving leaves the old contents
 bool FlashBank::write_file(const std::string &p, const std::vector<uint8_t> &data) {
+    std::lock_guard<std::recursive_mutex> io(image_files());
     std::string tmp = p + ".tmp";
     FILE *f = u8fopen(tmp.c_str(), "wb");
     if (!f) return false;
