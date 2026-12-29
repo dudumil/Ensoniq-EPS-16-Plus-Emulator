@@ -787,6 +787,7 @@ int main(int argc, char **argv) {
 
     // ---------------------------------------------------------------- window
 #ifdef _WIN32
+    SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");          // the click that brings the window to the front also counts
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "1");          // the .exe icon (all sizes) for the window
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "1");
 #endif
@@ -1613,11 +1614,21 @@ int main(int argc, char **argv) {
             // collect the events first: on Windows SDL_PollEvent can block while the window is
             // dragged, and the machine must not stay locked meanwhile
             std::vector<SDL_Event> evs;
-            { SDL_Event ev; while (SDL_PollEvent(&ev)) evs.push_back(ev); }
+            // (the menu commands are read here: SDL reuses the Windows message of an event on the next
+            // SDL_PollEvent, so read later they would often be lost)
+            std::vector<NativeMenu::Cmd> cmds;
+            {
+                SDL_Event ev;
+                while (SDL_PollEvent(&ev)) {
+                    const NativeMenu::Cmd mc = nmenu.command(ev);
+                    if (ev.type == SDL_SYSWMEVENT && !mc) continue;      // other Windows messages: not used
+                    evs.push_back(ev); cmds.push_back(mc);
+                }
+            }
             std::unique_lock<std::mutex> lk(mmx, std::defer_lock);
             for (SDL_Event &e : evs) {
                 if (e.type == SDL_QUIT) { quit = true; break; }
-                if (NativeMenu::Cmd mc = nmenu.command(e)) {
+                if (const NativeMenu::Cmd mc = cmds[&e - evs.data()]) {
                     if (!lk.owns_lock()) lk.lock();
                     switch (mc) {
                     case NativeMenu::OPEN_DISK: want_open = true; break;

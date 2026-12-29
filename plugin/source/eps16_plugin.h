@@ -38,6 +38,7 @@ public:
     IPlugView *PLUGIN_API createView(FIDString name) SMTG_OVERRIDE;
     int editor_width = 0;                   // the editor's last size (points), 0 = the default
     int editor_tab = 0;                     // the editor's page: 0 the panel, 1 floppy disks, 2 SCSI drives
+    bool editor_keys = true;                // the computer keyboard works the panel
     // folders chosen in the editor's Floppy / SCSI pages ("" = the stand-alone program's), kept in the project
     std::string floppy_folder, scsi_folder;
 

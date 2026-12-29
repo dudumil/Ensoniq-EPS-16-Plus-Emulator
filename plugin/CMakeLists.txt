@@ -96,7 +96,7 @@ set(sources
   source/version.h
   ${vst3sdk_SOURCE_DIR}/public.sdk/source/vst/vstsinglecomponenteffect.cpp)
 if(EPS16_VST_GUI)
-  list(APPEND sources source/eps16_editor.cpp source/eps16_editor.h
+  list(APPEND sources source/eps16_editor.cpp source/panel_keys_win.cpp source/eps16_editor.h
        ${EMU}/src/rack_offscreen.cpp ${EMU}/src/rack_ui.cpp ${EMU}/src/vfd.cpp
        ${EMU}/src/ui_text.cpp ${EMU}/src/floppy_page.cpp ${EMU}/src/scsi_page.cpp)
 endif()

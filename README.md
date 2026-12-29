@@ -229,6 +229,11 @@ capacitor; the OEX-6 has the same circuit), then are resampled to the computer's
 - The editor has tabs at the top: **Panel**, **Floppy disks** and **SCSI drives**. On the panel, click
   the drive slot to choose a disk image (`.img`, `.ede`, `.eda`, `.hfe`) or instrument files, or drag
   them onto it (where the host passes drops on to plug-ins); on the other two, click a disk or a drive.
+- **Computer keyboard:** click the plug-in's window, then use the app's keys (see the table above; Ctrl+E and
+  Ctrl+Space / Shift+Space too). On the Floppy and SCSI pages the arrows and Page Up / Down scroll and Esc
+  closes. The other keys and Ctrl / Cmd shortcuts are left to the host. **Keyboard: on / off** at the top right
+  gives all the keys back to the host (kept in the project). Some hosts keep keys such as Space for
+  themselves; look for an option such as "send all keyboard input to the plug-in".
 - The plug-in has no settings of its own: change them in the app and the plug-in follows.
 - **Each project keeps its own machine:** the whole machine (memory, disks, FB-2, settings) is saved
   with the project, and on reopening it carries on exactly where it was.

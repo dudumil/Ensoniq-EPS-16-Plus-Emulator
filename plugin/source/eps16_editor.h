@@ -9,6 +9,8 @@
 #include "rack_offscreen.h"
 #include <memory>
 
+class PanelKeys;
+
 namespace Eps16Vst {
 
 class RackView;
@@ -34,6 +36,8 @@ public:
 private:
     void tick();
     void show_tab(int t);
+    void toggle_keys();                       // the computer keyboard on / off
+    std::unique_ptr<PanelKeys> keys;
     void layout(int frame_w, int frame_h);
     double screen_scale() const;              // the screen's pixels per point
     int render_px_for(double w) const;        // the panel: 2 pixels per screen pixel (1 from 1.5x screens up)

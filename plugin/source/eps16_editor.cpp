@@ -4,9 +4,11 @@
 #include "floppy_page.h"
 #include "scsi_page.h"
 #include "ui_text.h"
+#include "panel_keys.h"
 #include <SDL.h>
 #include <new>
 #include "vstgui/lib/platform/iplatformbitmap.h"
+#include "vstgui/lib/platform/iplatformframe.h"
 #include "vstgui/lib/cfileselector.h"
 #include <cstring>
 #include <string>
@@ -94,6 +96,7 @@ public:
         if (held_button >= 0 && held_button < 64) held[held_button] = true;
         if (arrows_both) held[10] = held[11] = true;
         if (rec_latched) held[3] = true;
+        if (key_down) for (int i = 0; i < 64; i++) if (key_down(i)) held[i] = true;   // (the computer keyboard)
         RackState rs;
         rs.panel = &snap.panel; rs.ticks = now_ms(); rs.held = held;
         rs.volume = (float)volume_value(); rs.data = (float)data;
@@ -187,6 +190,12 @@ public:
     SharedPointer<IDropTarget> getDropTarget() override { return drop; }
 
     std::function<void()> on_drive;
+    std::function<bool(int)> key_down;      // a button held by the computer keyboard
+    std::function<void()> on_leave;         // the window lost the keyboard
+    void key_pressed(int b) { if (b == 3) rec_latched = false; }      // (the Record key takes over from a latched Record)
+    void looseFocus() override { if (on_leave) on_leave(); CView::looseFocus(); }
+    bool wantsWindowActiveStateChangeNotification() const override { return true; }
+    void onWindowActivate(bool active) override { if (!active && on_leave) on_leave(); }
 
 private:
     double volume_value() { return plug->getParamNormalized(kVolume); }
@@ -247,14 +256,15 @@ private:
 // ------------------------------------------------------------------ tabs
 class TabBar : public CView {
 public:
-    TabBar(const CRect &r, std::function<void(int)> f) : CView(r), pick(std::move(f)) {}
+    TabBar(const CRect &r, std::function<void(int)> f, std::function<void()> k) : CView(r), pick(std::move(f)), toggle_keys(std::move(k)) {}
     void set(int t) { if (t != sel) { sel = t; invalid(); } }
+    void set_keys(bool on) { if (on != keys) { keys = on; invalid(); } }
     void set_accent(uint32_t a) { if (a != accent) { accent = a; invalid(); } }
     void draw(CDrawContext *ctx) override {
         const CRect v = getViewSize();
         ctx->setFillColor(CColor(24, 25, 28));
         ctx->drawRect(v, kDrawFilled);
-        const double tw = std::min(150.0, v.getWidth() / 3.2), h = v.getHeight();
+        const double tw = std::min(150.0, v.getWidth() / 4.2), h = v.getHeight();
         auto font = makeOwned<CFontDesc>(*kNormalFont);
         font->setSize(std::max(9.0, h * 0.42));
         ctx->setFont(font);
@@ -270,24 +280,44 @@ public:
             ctx->setFontColor(on ? CColor(235, 238, 242) : CColor(150, 154, 160));
             ctx->drawString(NAMES[i], r, kCenterText, true);
         }
+        draw_keys(ctx);
         setDirty(false);
     }
     void onMouseDownEvent(MouseDownEvent &e) override {
         const int t = tab_at(e.mousePosition);
-        if (t >= 0 && pick) pick(t);
+        if (t == KEYS) { if (toggle_keys) toggle_keys(); }
+        else if (t >= 0 && pick) pick(t);
         e.consumed = true;
     }
     void onMouseMoveEvent(MouseMoveEvent &e) override { const int t = tab_at(e.mousePosition); if (t != hover) { hover = t; invalid(); } }
     void onMouseExitEvent(MouseExitEvent &e) override { if (hover >= 0) { hover = -1; invalid(); } e.consumed = true; }
 private:
+    enum { KEYS = 101 };
+    // the computer keyboard works the panel: on / off (off: the keys are left to the host)
+    CRect keys_rect() const {
+        const CRect v = getViewSize();
+        const double w = std::min(130.0, v.getWidth() / 5.6), r = getViewSize().right - 8;
+        return CRect(r - w, v.top + 3, r, v.bottom);
+    }
+    void draw_keys(CDrawContext *ctx) {
+        const CRect k = keys_rect();
+        ctx->setFillColor(hover == KEYS ? CColor(36, 38, 42) : CColor(30, 31, 35));
+        ctx->drawRect(k, kDrawFilled);
+        ctx->setFontColor(keys ? CColor((accent >> 16) & 255, (accent >> 8) & 255, accent & 255) : CColor(150, 154, 160));
+        ctx->drawString(keys ? "Keyboard: on" : "Keyboard: off", k, kCenterText, true);
+    }
     int tab_at(CPoint p) const {
         const CRect v = getViewSize();
-        const double tw = std::min(150.0, v.getWidth() / 3.2);
+        const CRect k = keys_rect();
+        if (p.x >= k.left && p.x < k.right) return KEYS;
+        const double tw = std::min(150.0, v.getWidth() / 4.2);
         for (int i = 0; i < 3; i++) if (p.x >= v.left + 8 + i * (tw + 4) && p.x < v.left + 8 + i * (tw + 4) + tw) return i;
         return -1;
     }
     static constexpr const char *NAMES[3] = { "Panel", "Floppy disks", "SCSI drives" };
     std::function<void(int)> pick;
+    std::function<void()> toggle_keys;
+    bool keys = true;
     int sel = 0, hover = -1;
     uint32_t accent = 0x3fa9f5;
 };
@@ -380,6 +410,27 @@ public:
         const float dy = (float)std::clamp(n, -4.0, 4.0);
         if (tab == 1) fp.wheel(dy); else if (tab == 2) sp.wheel(dy);
         dirty = true; e.consumed = true;
+    }
+    // the page's keys, as in the stand-alone program: true = used
+    bool key(VirtualKey v) {
+        SDL_Keycode k = 0;
+        switch (v) {
+        case VirtualKey::Escape:
+            if (tab == 2 && sp.chooser_open()) sp.close_chooser(); else if (on_close) on_close();
+            dirty = true;
+            return true;
+        case VirtualKey::Up: k = SDLK_UP; break;
+        case VirtualKey::Down: k = SDLK_DOWN; break;
+        case VirtualKey::PageUp: k = SDLK_PAGEUP; break;
+        case VirtualKey::PageDown: k = SDLK_PAGEDOWN; break;
+        case VirtualKey::Home: k = SDLK_HOME; break;
+        case VirtualKey::End: k = SDLK_END; break;
+        case VirtualKey::F5: k = SDLK_F5; break;
+        default: return false;
+        }
+        if (tab == 1) fp.key(k); else sp.key(k);
+        dirty = true;
+        return true;
     }
     std::function<void()> on_close;
 
@@ -577,7 +628,7 @@ bool PLUGIN_API Editor::open(void *parent, const PlatformType &type) {
     page->on_close = [this]() { show_tab(0); };
     page->setVisible(false);
     frame->addView(page);
-    tabs = new TabBar(CRect(0, 0, fw, bar), [this](int t) { show_tab(t); });
+    tabs = new TabBar(CRect(0, 0, fw, bar), [this](int t) { show_tab(t); }, [this]() { toggle_keys(); });
     frame->addView(tabs);
 
     // messages (disk inserted, errors...) appear for a few seconds over the bottom of the panel
@@ -591,6 +642,17 @@ bool PLUGIN_API Editor::open(void *parent, const PlatformType &type) {
     status->setVisible(false);
     frame->addView(status);
 
+    keys = std::make_unique<PanelKeys>(PanelKeys::Extra{ RackUI::PATCH_L, RackUI::PATCH_R, -1, -1 }, [this](int b, bool down) { if (rack) rack->key_pressed(b); plug->engine().button(b, down); });
+    keys->enabled = [this]() { return plug->editor_keys; };
+    keys->on_page = [this]() { return plug->editor_tab != 0; };
+    keys->page_key = [this](VirtualKey v) { return page && page->key(v); };
+    rack->key_down = [this](int b) { return keys && keys->down(b); };
+    rack->on_leave = [this]() { if (keys) keys->release_all(); };
+    rack->setWantsFocus(true);                      // (it is told when the window loses the keyboard)
+    frame->registerKeyboardHook(keys.get());
+    if (auto pf = frame->getPlatformFrame()) panel_keys_want_all(pf->getPlatformRepresentation());
+    tabs->set_keys(plug->editor_keys);
+
     layout(fw, fh);
     want_px = want_page_px = 0;
     last_scale = screen_scale();
@@ -602,7 +664,9 @@ bool PLUGIN_API Editor::open(void *parent, const PlatformType &type) {
 
 void PLUGIN_API Editor::close() {
     if (timer) { timer->stop(); timer = nullptr; }
+    if (keys) { keys->release_all(); if (frame) frame->unregisterKeyboardHook(keys.get()); }
     if (frame) { frame->forget(); frame = nullptr; }
+    keys.reset();
     rack = nullptr; status = nullptr; page = nullptr; tabs = nullptr;
 }
 
@@ -611,10 +675,17 @@ void Editor::show_tab(int t) {
     t = std::clamp(t, 0, 2);
     plug->editor_tab = t;
     tabs->set(t);
+    if (keys) keys->release_all();
     rack->setVisible(t == 0);
     page->setVisible(t != 0);
     page->set_tab(t);
     if (t == 0) rack->invalid();
+}
+
+void Editor::toggle_keys() {
+    plug->editor_keys = !plug->editor_keys;
+    if (keys) keys->release_all();
+    if (tabs) tabs->set_keys(plug->editor_keys);
 }
 
 void Editor::tick() {
