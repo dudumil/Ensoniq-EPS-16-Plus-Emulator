@@ -546,8 +546,13 @@ bool Eps16::load_state(const std::vector<uint8_t> &data, std::string *why) {
     bool missing = false;
     if (!disk.empty() && (!fdc.has_disk() || fdc.path != disk)) missing = !insert_disk(disk);
     else if (disk.empty() && fdc.has_disk()) eject_disk();
+    StateIO before; before.saving = true; snap(before);
     snap(s);
-    if (!s.ok) { reset(); return fail("damaged save state (the machine was restarted)"); }
+    if (!s.ok) {           // half of it may be in: the machine goes back to what it was, and restarts
+        StateIO b; b.saving = false; b.p = before.out.data(); b.e = b.p + before.out.size();
+        snap(b); reset();
+        return fail("damaged save state, or one made on another kind of computer (the machine was restarted)");
+    }
     // the notes that were held when the state was made: nobody holds them any more
     held.clear();
     if (s.p < s.e) { s.tag("HELD"); s.part(held); if (!s.ok) held.clear(); }
