@@ -55,15 +55,17 @@ if(EPS16_GUI)
   else()
     find_package(SDL2 REQUIRED)
   endif()
+  file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/VERSION APP_VERSION LIMIT_COUNT 1)
   add_executable(eps16 src/sdl_main.cpp src/faceplate.cpp src/sample_export.cpp src/vfd.cpp src/rack_ui.cpp src/ui_text.cpp src/floppy_page.cpp src/scsi_page.cpp src/native_menu.cpp src/audio_io.cpp src/settings.cpp third_party/rtaudio/RtAudio.cpp)
+  target_compile_definitions(eps16 PRIVATE APP_VERSION="${APP_VERSION}" APP_URL="https://github.com/dudumil/Ensoniq-EPS-16-Plus-Emulator")
   if(APPLE)
     # EPS-16-Plus.app: ROMs and the OS disk in Contents/Resources/roms, icon, microphone permission
     set_target_properties(eps16 PROPERTIES
       MACOSX_BUNDLE TRUE
       OUTPUT_NAME "EPS-16-Plus"
       MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/src/mac/Info.plist.in
-      MACOSX_BUNDLE_SHORT_VERSION_STRING "2.0"
-      MACOSX_BUNDLE_BUNDLE_VERSION "2.0")
+      MACOSX_BUNDLE_SHORT_VERSION_STRING "${APP_VERSION}"
+      MACOSX_BUNDLE_BUNDLE_VERSION "${APP_VERSION}")
     target_sources(eps16 PRIVATE src/mac/eps16.icns src/mac/menu_mac.mm)
     target_link_libraries(eps16 "-framework Cocoa")
     set_source_files_properties(src/mac/eps16.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)

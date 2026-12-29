@@ -36,6 +36,7 @@ bool Settings::load(const std::string &file) {
         else if (k == "keyboard_channel" && n >= 1 && n <= 16) kbd_channel = n;
         else if (k == "midi_in_to_keyboard_channel") midi_remap = n != 0;
         else if (k == "show_keyboard") show_keyboard = n != 0;
+        else if (k == "notice_seen") notice_seen = v;
         else if (k == "colour") colour = display_colour_index(v);
         else if (k == "dac") {}                // (no longer a choice: always the TDA1541A)
         else if (k == "scsi_dir") scsi_dir = v;
@@ -74,6 +75,7 @@ bool Settings::save() const {
     fprintf(f, "# 1 = MIDI In channel messages are sent to keyboard_channel\nmidi_in_to_keyboard_channel=%d\n", midi_remap ? 1 : 0);
     fprintf(f, "# OEX-6 outputs: aux1_out = AUX 1, aux2_out = BUS 2, aux3_out = BUS 3\n");
     fprintf(f, "# 1 = show the keyboard strip below the panel (F9 / View > Show Keyboard)\nshow_keyboard=%d\n", show_keyboard ? 1 : 0);
+    fprintf(f, "# version whose \"free software\" notice was closed\nnotice_seen=%s\n", notice_seen.c_str());
     fprintf(f, "# colour of the display (and of the purple rules): cyan (original), red, yellow, green, blue, pink, white, orange, purple\ncolour=%s\n", display_colour(colour).key);
     fprintf(f, "# folder of the SCSI drive images (HD0.img, CD5.iso ...); empty = \"scsi\" next to the program\nscsi_dir=%s\n", scsi_dir.c_str());
     fprintf(f, "# folder of the SCSI page (Drive Library); empty = the drives folder above\nscsi_library=%s\n", scsi_library.c_str());

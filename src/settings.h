@@ -49,6 +49,8 @@ struct Settings {
     // runs as fast as the computer allows, without sound (see Eps16::disk_busy)
     bool fast_disk = true;
 
+    std::string notice_seen;           // version whose "free software" notice was closed (free_notice.h)
+
     std::string path;                  // file the settings were loaded from / are saved to
     bool load(const std::string &file);
     void reset_audio_midi();            // safe start: the audio and MIDI settings back to the defaults
